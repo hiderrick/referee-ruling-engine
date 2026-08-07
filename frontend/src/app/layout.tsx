@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: "AskTheRef — Official NBA Rule Review",
   description:
     "Describe any basketball play and get a citation-backed ruling from the official NBA rulebook. Legal or illegal? Go to the monitor.",
+  icons: {
+    icon: "/favicon.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
