@@ -1,5 +1,5 @@
 [project]
-name = "scott-foster-nba-rag-backend"
+name = "referee-ruling-engine"
 version = "0.1.0"
 description = "NBA rulebook RAG backend - Phase 1 ingestion pipeline"
 requires-python = ">=3.9"
