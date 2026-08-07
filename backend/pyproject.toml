@@ -1,0 +1,39 @@
+[project]
+name = "scott-foster-nba-rag-backend"
+version = "0.1.0"
+description = "NBA rulebook RAG backend - Phase 1 ingestion pipeline"
+requires-python = ">=3.9"
+
+# Production dependencies. The Phase 1 ingestion pipeline is written to run
+# with the Python standard library ALONE (so it is testable offline), and to
+# transparently upgrade to these libraries when they are installed:
+#   - beautifulsoup4 : more robust HTML parsing than the stdlib fallback
+#   - openai         : real embeddings (falls back to deterministic dev vectors)
+#   - psycopg[binary]: Postgres driver for the pgvector store
+#   - pgvector       : vector column adapter
+#   - fastapi/pydantic: Phase 2/3 API + response models
+dependencies = [
+    "beautifulsoup4>=4.12",
+    "openai>=1.40",
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.3",
+    "fastapi>=0.115",
+    "pydantic>=2.8",
+    "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+nba-ingest = "ingest.pipeline:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ingest*"]
+
+# Install with Walmart index once network is available:
+#   uv venv
+#   uv pip install -e . \
+#     --index-url https://pypi.ci.artifacts.walmart.com/artifactory/api/pypi/external-pypi/simple \
+#     --allow-insecure-host pypi.ci.artifacts.walmart.com
