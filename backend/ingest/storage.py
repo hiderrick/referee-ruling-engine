@@ -1,18 +1,7 @@
-"""Persistence layer for rule chunks.
-
-Two backends:
-
-  * SQLite + JSONL (default, offline) -- ``rules.sqlite3`` holds the full
-    structured records (embeddings stored as JSON text); ``rule_chunks.jsonl``
-    is a portable export for inspection / re-import.
-  * Postgres + pgvector (production) -- used when ``DATABASE_URL`` is set and
-    ``psycopg`` is importable. Applies ``sql/001_schema.sql`` and upserts.
-
-Same ``store_chunks`` entry point for both; the store is chosen from config.
-"""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 from typing import List
@@ -59,6 +48,7 @@ def _store_sqlite(chunks: List[RuleChunk], cfg: Config) -> int:
     conn = sqlite3.connect(cfg.sqlite_path)
     try:
         conn.executescript(_SQLITE_DDL)
+        conn.execute("DELETE FROM rule_chunks")
         rows = [
             (
                 c.chunk_id, c.document_type, c.season, c.rule_number,
@@ -78,8 +68,15 @@ def _store_sqlite(chunks: List[RuleChunk], cfg: Config) -> int:
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(chunk_id) DO UPDATE SET
                 document_type=excluded.document_type,
+                season=excluded.season,
+                rule_number=excluded.rule_number,
+                rule_title=excluded.rule_title,
+                section=excluded.section,
+                subsection=excluded.subsection,
                 rule_text=excluded.rule_text,
                 penalty=excluded.penalty,
+                source_url=excluded.source_url,
+                breadcrumb=excluded.breadcrumb,
                 keywords=excluded.keywords,
                 embedding=excluded.embedding,
                 embedding_model=excluded.embedding_model
@@ -98,10 +95,15 @@ def _store_sqlite(chunks: List[RuleChunk], cfg: Config) -> int:
 def _store_postgres(chunks: List[RuleChunk], cfg: Config) -> int:
     import psycopg  # type: ignore
 
-    schema_sql = (Path(__file__).resolve().parents[1] / "sql" / "001_schema.sql").read_text()
+    if not cfg.use_openai:
+        raise RuntimeError("Postgres/pgvector ingestion requires OPENAI_API_KEY; refusing to store dev-hash vectors.")
+    _validate_embedding_dimensions(chunks, cfg.embedding_dimensions)
+
+    schema_sql = _postgres_schema_sql(cfg.embedding_dimensions)
     with psycopg.connect(cfg.postgres_dsn) as conn:
         with conn.cursor() as cur:
             cur.execute(schema_sql)
+            cur.execute("DELETE FROM rule_chunks")
             for c in chunks:
                 cur.execute(
                     """
@@ -113,11 +115,19 @@ def _store_postgres(chunks: List[RuleChunk], cfg: Config) -> int:
                         %(chunk_id)s, %(document_type)s, %(season)s, %(rule_number)s,
                         %(rule_title)s, %(section)s, %(subsection)s, %(rule_text)s,
                         %(penalty)s, %(source_url)s, %(breadcrumb)s, %(keywords)s,
-                        %(embedding)s, %(embedding_model)s
+                        %(embedding)s::vector, %(embedding_model)s
                     )
                     ON CONFLICT (chunk_id) DO UPDATE SET
+                        document_type = EXCLUDED.document_type,
+                        season = EXCLUDED.season,
+                        rule_number = EXCLUDED.rule_number,
+                        rule_title = EXCLUDED.rule_title,
+                        section = EXCLUDED.section,
+                        subsection = EXCLUDED.subsection,
                         rule_text = EXCLUDED.rule_text,
                         penalty = EXCLUDED.penalty,
+                        source_url = EXCLUDED.source_url,
+                        breadcrumb = EXCLUDED.breadcrumb,
                         keywords = EXCLUDED.keywords,
                         embedding = EXCLUDED.embedding,
                         embedding_model = EXCLUDED.embedding_model
@@ -125,11 +135,46 @@ def _store_postgres(chunks: List[RuleChunk], cfg: Config) -> int:
                     {
                         **c.to_dict(),
                         "keywords": c.keywords,
-                        "embedding": c.embedding,
+                        "embedding": _vector_literal(c.embedding or []),
                     },
                 )
         conn.commit()
     return len(chunks)
+
+
+def _validate_embedding_dimensions(chunks: List[RuleChunk], expected_dim: int) -> None:
+    for c in chunks:
+        actual_dim = len(c.embedding or [])
+        if actual_dim != expected_dim:
+            raise ValueError(
+                f"Chunk {c.chunk_id} has embedding dimension {actual_dim}, "
+                f"expected {expected_dim}. Re-ingest with matching EMBEDDING_DIMENSIONS."
+            )
+
+
+def _vector_literal(vector: List[float]) -> str:
+    return "[" + ",".join(f"{v:.12g}" for v in vector) + "]"
+
+
+def _postgres_schema_sql(embedding_dimensions: int) -> str:
+    schema_sql = (
+        (Path(__file__).resolve().parents[1] / "sql" / "001_schema.sql")
+        .read_text()
+        .replace("vector(1536)", f"vector({embedding_dimensions})")
+    )
+    if embedding_dimensions > 2000:
+        schema_sql = re.sub(
+            r"-- Vector similarity index.*?ON rule_chunks USING hnsw \(embedding vector_cosine_ops\);\n\n",
+            (
+                "-- Vector similarity index skipped because pgvector HNSW indexes "
+                "support at most 2000 vector dimensions.\n"
+                "-- For 3072-dimensional embeddings, this MVP uses exact scan; "
+                "use 1536 dimensions or halfvec for indexed search.\n\n"
+            ),
+            schema_sql,
+            flags=re.DOTALL,
+        )
+    return schema_sql
 
 
 # ----------------------------------------------------------------------------

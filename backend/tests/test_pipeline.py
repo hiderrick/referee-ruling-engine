@@ -1,6 +1,6 @@
 """End-to-end Phase 1 ingestion tests (stdlib unittest, zero third-party deps).
 
-Runs the full pipeline against the structural fixture and asserts the
+Runs the full pipeline against the local Markdown rulebook and asserts the
 hierarchy, cleaning, chunking, embeddings, and storage all behave.
 """
 from __future__ import annotations
@@ -18,18 +18,22 @@ from ingest.chunker import refine_chunks  # noqa: E402
 from ingest.cleaner import clean_text, extract_keywords  # noqa: E402
 from ingest.config import Config  # noqa: E402
 from ingest.embeddings import embed_chunks  # noqa: E402
-from ingest.fetcher import fetch_rulebook_html  # noqa: E402
-from ingest.parser import parse_rulebook  # noqa: E402
+from ingest.fetcher import fetch_rulebook_sources  # noqa: E402
+from ingest.parser import parse_rulebook_sources  # noqa: E402
 from ingest.storage import store_chunks  # noqa: E402
 
-FIXTURE = BACKEND / "fixtures" / "sample_rulebook.html"
+RULEBOOK = BACKEND.parent / "rulebook"
 
 
 def _cfg(tmp: Path) -> Config:
     cfg = Config()
-    cfg.source_file = str(FIXTURE)
+    cfg.source_file = ""
+    cfg.source_dir = str(RULEBOOK)
     cfg.data_dir = tmp
+    cfg.openai_api_key = ""
+    cfg.postgres_dsn = ""
     cfg.dev_embedding_dim = 64
+    cfg.embedding_dimensions = 64
     cfg.ensure_dirs()
     return cfg
 
@@ -53,15 +57,16 @@ class TestPipeline(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_fetch_from_local_file(self):
-        html = fetch_rulebook_html(self.cfg)
-        self.assertIn("Rule 10", html)
+    def test_fetch_from_local_markdown_dir(self):
+        sources = fetch_rulebook_sources(self.cfg)
+        self.assertGreaterEqual(len(sources), 15)
+        self.assertTrue(all(s.source_type == "markdown" for s in sources))
+        self.assertTrue(any(s.name.startswith("RULE10") for s in sources))
 
     def test_parse_hierarchy(self):
-        chunks = parse_rulebook(fetch_rulebook_html(self.cfg), self.cfg)
+        chunks = parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg)
         rules = {c.rule_number for c in chunks if c.rule_number}
-        # Fixture covers rules 4, 10, 11, 12, 14.
-        for r in ("4", "10", "11", "12", "14"):
+        for r in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"):
             self.assertIn(r, rules)
 
         # Rule 10 traveling section should be captured with its title.
@@ -70,24 +75,35 @@ class TestPipeline(unittest.TestCase):
         self.assertTrue(any(c.section == "XIII" for c in r10))
 
     def test_document_types_detected(self):
-        chunks = parse_rulebook(fetch_rulebook_html(self.cfg), self.cfg)
+        chunks = parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg)
         types = {c.document_type for c in chunks}
         for t in ("official_rule", "penalty", "exception", "comment"):
             self.assertIn(t, types)
 
     def test_penalty_has_penalty_field(self):
-        chunks = parse_rulebook(fetch_rulebook_html(self.cfg), self.cfg)
+        chunks = parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg)
         pens = [c for c in chunks if c.document_type == "penalty"]
         self.assertTrue(pens)
         self.assertTrue(all(c.penalty for c in pens))
 
+    def test_multiline_penalty_continuation_stays_penalty(self):
+        chunks = parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg)
+        r10s4 = [
+            c for c in chunks
+            if c.rule_number == "10" and c.section == "IV" and c.subsection == "Strike the Ball"
+        ]
+        penalties = [c for c in r10s4 if c.document_type == "penalty"]
+        official_rules = [c for c in r10s4 if c.document_type == "official_rule"]
+        self.assertTrue(any("If the violation is by the defense" in c.rule_text for c in penalties))
+        self.assertFalse(any(c.rule_text.startswith("If the violation is by the defense") for c in official_rules))
+
     def test_source_urls_preserved(self):
-        chunks = parse_rulebook(fetch_rulebook_html(self.cfg), self.cfg)
-        # Deep-link anchors from element ids (e.g. rule-10).
-        self.assertTrue(any(c.source_url.endswith("#rule-10") for c in chunks))
+        chunks = parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg)
+        self.assertTrue(any(c.source_url == "https://official.nba.com/rule-no-10-violations-and-penalties/" for c in chunks))
+        self.assertTrue(any(c.source_url == "https://official.nba.com/comments-on-the-rules/" for c in chunks))
 
     def test_embeddings_attached_and_normalised(self):
-        chunks = refine_chunks(parse_rulebook(fetch_rulebook_html(self.cfg), self.cfg))
+        chunks = refine_chunks(parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg))
         embed_chunks(chunks, self.cfg)
         self.assertTrue(all(c.embedding for c in chunks))
         self.assertTrue(all(len(c.embedding) == 64 for c in chunks))
@@ -95,7 +111,7 @@ class TestPipeline(unittest.TestCase):
         self.assertAlmostEqual(norm, 1.0, places=5)
 
     def test_full_pipeline_stores_sqlite_and_jsonl(self):
-        chunks = refine_chunks(parse_rulebook(fetch_rulebook_html(self.cfg), self.cfg))
+        chunks = refine_chunks(parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg))
         embed_chunks(chunks, self.cfg)
         result = store_chunks(chunks, self.cfg)
         self.assertEqual(result["backend"], "sqlite")

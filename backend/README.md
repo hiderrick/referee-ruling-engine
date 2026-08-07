@@ -3,22 +3,23 @@
 Phase 1 of the MVP: **Rulebook Ingestion**. Turns the official NBA rulebook
 into clean, structured, embedded, queryable rule chunks.
 
-Source of truth: <https://official.nba.com/rulebook/>
+Source of truth: the official NBA rulebook text captured in repo-level
+`rulebook/*.md`, with official NBA source URLs preserved in chunk metadata.
 
 ## What Phase 1 does
 
 ```
-fetch -> parse hierarchy -> clean text -> chunk (structure-preserving) -> embed -> store
+load sources -> parse hierarchy -> clean text -> chunk (structure-preserving) -> embed -> store
 ```
 
 Every checklist item from `MVP.md` Phase 1 is covered:
 
 | MVP.md Phase 1 task            | Where                              |
 |--------------------------------|------------------------------------|
-| Collect the official rulebook  | `ingest/fetcher.py`                |
+| Collect the official rulebook  | `../rulebook/*.md`, `ingest/fetcher.py` |
 | Parse its rule hierarchy       | `ingest/parser.py`                 |
 | Clean the text                 | `ingest/cleaner.py`                |
-| Preserve source URLs           | `parser.py` (deep-link anchors)    |
+| Preserve source URLs           | `parser.py` (official page URLs)   |
 | Store structured rule chunks   | `ingest/storage.py`, `sql/`        |
 | Generate embeddings            | `ingest/embeddings.py`             |
 
@@ -37,8 +38,8 @@ stack when configured -- no code changes:
 
 | Concern      | Offline default (now)             | Production (set env var)            |
 |--------------|-----------------------------------|-------------------------------------|
-| Fetch        | local file / cache (`urllib`)     | live HTTP GET of the rulebook       |
-| HTML parse   | stdlib `html.parser`              | `beautifulsoup4` (auto-detected)    |
+| Sources      | local Markdown dir / local file   | live HTML fallback                  |
+| Parse        | stdlib Markdown/HTML parsing      | `beautifulsoup4` for HTML fallback  |
 | Embeddings   | deterministic `dev-hash-<dim>`    | OpenAI (`OPENAI_API_KEY`)           |
 | Storage      | SQLite + JSONL                    | Postgres + pgvector (`DATABASE_URL`)|
 
@@ -52,8 +53,8 @@ stack when configured -- no code changes:
 ```bash
 cd backend
 
-# Run against the bundled structural fixture:
-python3 -m ingest.pipeline run --source fixtures/sample_rulebook.html
+# Run against ../rulebook/*.md:
+python3 -m ingest.pipeline run
 
 # Summarise what was ingested:
 python3 -m ingest.pipeline stats
@@ -62,27 +63,28 @@ python3 -m ingest.pipeline stats
 python3 -m unittest tests.test_pipeline -v
 ```
 
-Artifacts land in `backend/data/` (gitignored): `rules.sqlite3` +
+Artifacts land in `backend/data/`: `rules.sqlite3` +
 `rule_chunks.jsonl`.
 
-## Ingesting the real rulebook
+## Source options
 
-This requires outbound network access to `official.nba.com`.
+By default, the pipeline ingests repo-level `rulebook/*.md`:
 
 ```bash
-# Option A: fetch live
+cd backend
 python3 -m ingest.pipeline run
+```
 
-# Option B: save the page yourself, then parse the local file
+You can point it at another local directory or a single local source file:
+
+```bash
+python3 -m ingest.pipeline run --source-dir /path/to/rulebook-md
+python3 -m ingest.pipeline run --source /path/to/rule.md
 python3 -m ingest.pipeline run --source /path/to/rulebook.html
 ```
 
-> NOTE: The environment this was built in had **no outbound network** (DNS
-> failed for all hosts, including pypi), so the live NBA fetch could not be
-> executed here. The fetcher + parser are ready; run one of the commands above
-> from a networked machine to ingest the authoritative text. The bundled
-> `fixtures/sample_rulebook.html` mirrors the real rulebook's structure (real
-> rule numbers/titles, sample body text) purely to validate the pipeline.
+If no local source directory is available, the loader can still fall back to
+the configured `NBA_RULEBOOK_URL` HTML/cache path.
 
 ## Production install & config
 
@@ -99,6 +101,28 @@ Postgres schema (pgvector, HNSW cosine index, generated tsvector for
 full-text search) lives in `sql/001_schema.sql` and is applied automatically
 on the first Postgres run.
 
+Local pgvector example:
+
+```bash
+docker run --name nba-rules-pgvector \
+  -e POSTGRES_USER=admin \
+  -e POSTGRES_PASSWORD=admin \
+  -e POSTGRES_DB=nba_rules \
+  -p 5433:5432 \
+  -d pgvector/pgvector:pg16
+
+DATABASE_URL=postgresql://admin:admin@localhost:5433/nba_rules \
+OPENAI_API_KEY=sk-... \
+EMBEDDING_MODEL=text-embedding-3-large \
+EMBEDDING_DIMENSIONS=3072 \
+python3 -m ingest.pipeline run
+```
+
+`text-embedding-3-large` at 3072 dimensions is supported for exact pgvector
+similarity search. pgvector HNSW indexes support at most 2000 dimensions, so
+the ingestion code skips the HNSW index for 3072-dimensional vectors. Use
+1536 dimensions if you want an HNSW index for this MVP.
+
 ## Layout
 
 ```
@@ -106,15 +130,14 @@ backend/
   ingest/
     config.py      env-driven config + backend selection
     models.py      RuleChunk dataclass (mirrors MVP.md schema)
-    fetcher.py     download / cache / local-file source
-    parser.py      HTML -> rule hierarchy (bs4 or stdlib)
+    fetcher.py     local Markdown/HTML directory, local file, cache, network fallback
+    parser.py      Markdown/HTML -> rule hierarchy
     cleaner.py     text normalisation + keyword extraction
     chunker.py     structure-preserving refinement
     embeddings.py  OpenAI + deterministic dev fallback
     storage.py     Postgres/pgvector + SQLite/JSONL
     pipeline.py    orchestrator + CLI (run/fetch/stats)
   sql/001_schema.sql
-  fixtures/sample_rulebook.html
   tests/test_pipeline.py
 ```
 

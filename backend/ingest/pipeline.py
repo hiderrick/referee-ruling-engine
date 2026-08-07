@@ -1,18 +1,3 @@
-"""Phase 1 ingestion orchestrator + CLI.
-
-Pipeline stages (MVP.md Phase 1):
-    fetch -> parse hierarchy -> clean -> chunk -> embed -> store
-
-Usage:
-    python -m ingest.pipeline run                 # full pipeline
-    python -m ingest.pipeline run --source FILE   # parse a local HTML file
-    python -m ingest.pipeline fetch               # only download + cache
-    python -m ingest.pipeline stats               # summarise stored chunks
-
-Runs fully offline with the standard library (deterministic dev embeddings +
-SQLite/JSONL). Set OPENAI_API_KEY and DATABASE_URL to switch to the production
-OpenAI + Postgres/pgvector backends -- no code change required.
-"""
 from __future__ import annotations
 
 import argparse
@@ -23,9 +8,9 @@ from typing import List
 from .chunker import refine_chunks
 from .config import Config, load_config
 from .embeddings import embed_chunks
-from .fetcher import FetchError, fetch_rulebook_html
+from .fetcher import FetchError, fetch_rulebook_sources
 from .models import RuleChunk
-from .parser import parse_rulebook
+from .parser import parse_rulebook_sources
 
 
 def _log(msg: str) -> None:
@@ -34,12 +19,20 @@ def _log(msg: str) -> None:
 
 def ingest(cfg: Config) -> List[RuleChunk]:
     """Run the full ingestion pipeline and return the stored chunks."""
-    _log(f"[1/6] Fetching rulebook  (source={'file:'+cfg.source_file if cfg.source_file else cfg.rulebook_url})")
-    html = fetch_rulebook_html(cfg)
-    _log(f"      got {len(html):,} bytes of HTML")
+    if cfg.source_file:
+        source_label = "file:" + cfg.source_file
+    elif cfg.source_dir:
+        source_label = "dir:" + cfg.source_dir
+    else:
+        source_label = cfg.rulebook_url
+    _log(f"[1/6] Loading rulebook sources  (source={source_label})")
+    sources = fetch_rulebook_sources(cfg)
+    total_bytes = sum(len(s.text.encode("utf-8")) for s in sources)
+    source_types = sorted({s.source_type for s in sources})
+    _log(f"      got {len(sources)} document(s), {total_bytes:,} bytes, types={source_types}")
 
     _log("[2/6] Parsing rule hierarchy + [3/6] cleaning text")
-    chunks = parse_rulebook(html, cfg)
+    chunks = parse_rulebook_sources(sources, cfg)
     _log(f"      parsed {len(chunks)} structural chunks")
 
     _log("[4/6] Refining chunks (structure-preserving)")
@@ -62,6 +55,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     cfg = load_config()
     if args.source:
         cfg.source_file = args.source
+    if args.source_dir:
+        cfg.source_dir = args.source_dir
     try:
         chunks = ingest(cfg)
     except FetchError as exc:
@@ -75,15 +70,19 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
     cfg = load_config()
     if args.source:
         cfg.source_file = args.source
+    if args.source_dir:
+        cfg.source_dir = args.source_dir
     try:
-        html = fetch_rulebook_html(cfg)
+        sources = fetch_rulebook_sources(cfg)
     except FetchError as exc:
         _log(f"FETCH FAILED: {exc}")
         return 2
-    if not cfg.source_file:
-        _log(f"Cached rulebook HTML ({len(html):,} bytes) -> {cfg.cache_path}")
-    else:
-        _log(f"Read local rulebook HTML ({len(html):,} bytes) from {cfg.source_file}")
+    total_bytes = sum(len(s.text.encode("utf-8")) for s in sources)
+    _log(f"Read {len(sources)} source document(s), {total_bytes:,} bytes")
+    for source in sources[:20]:
+        _log(f"  {source.source_type:8s} {source.name}")
+    if len(sources) > 20:
+        _log(f"  ... {len(sources) - 20} more")
     return 0
 
 
@@ -122,11 +121,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     pr = sub.add_parser("run", help="run the full ingestion pipeline")
-    pr.add_argument("--source", help="local HTML file to parse instead of the network")
+    pr.add_argument("--source", help="local .md/.html file to parse instead of the default source dir")
+    pr.add_argument("--source-dir", help="directory of local .md/.html source files")
     pr.set_defaults(func=_cmd_run)
 
     pf = sub.add_parser("fetch", help="download + cache the rulebook HTML only")
-    pf.add_argument("--source", help="local HTML file (validated + read)")
+    pf.add_argument("--source", help="local .md/.html file (validated + read)")
+    pf.add_argument("--source-dir", help="directory of local .md/.html source files")
     pf.set_defaults(func=_cmd_fetch)
 
     ps = sub.add_parser("stats", help="summarise previously ingested chunks")

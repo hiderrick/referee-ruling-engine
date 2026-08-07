@@ -1,21 +1,33 @@
-"""Environment-driven configuration for the ingestion pipeline.
-
-Everything is overridable via environment variables so the exact same code
-runs offline (stdlib + local files) or in production (OpenAI + Postgres).
-Nothing here imports a third-party library.
-"""
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Repo layout: <repo>/backend/ingest/config.py -> backend dir is parents[1]
 BACKEND_DIR = Path(__file__).resolve().parents[1]
+REPO_DIR = BACKEND_DIR.parent
 DATA_DIR = BACKEND_DIR / "data"
 FIXTURES_DIR = BACKEND_DIR / "fixtures"
+RULEBOOK_DIR = REPO_DIR / "rulebook"
 
 RULEBOOK_URL = "https://official.nba.com/rulebook/"
+
+
+def _load_dotenv(path: Path) -> None:
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_dotenv(BACKEND_DIR / ".env")
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -27,23 +39,25 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass
 class Config:
-    """Resolved runtime configuration."""
-
-    # --- Source ---
     rulebook_url: str = os.getenv("NBA_RULEBOOK_URL", RULEBOOK_URL)
     season: str = os.getenv("NBA_SEASON", "2025-26")
-    # When network is unavailable, point the fetcher at a local HTML file.
+    source_dir: str = os.getenv("NBA_RULEBOOK_DIR", str(RULEBOOK_DIR))
     source_file: str = os.getenv("NBA_SOURCE_FILE", "")
 
     # --- Storage ---
     data_dir: Path = field(default_factory=lambda: DATA_DIR)
-    # Postgres DSN. When empty, the pipeline uses the local SQLite store.
     postgres_dsn: str = os.getenv("DATABASE_URL", "")
 
     # --- Embeddings ---
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
-    # Dimensionality of the deterministic offline embedding fallback.
+    embedding_dimensions: int = int(
+        os.getenv("EMBEDDING_DIMENSIONS")
+        or os.getenv("OPENAI_EMBEDDING_DIMENSIONS")
+        or os.getenv("DEV_EMBEDDING_DIM")
+        or "1536"
+    )
+
     dev_embedding_dim: int = int(os.getenv("DEV_EMBEDDING_DIM", "256"))
 
     # --- Behaviour ---

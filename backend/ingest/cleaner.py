@@ -1,9 +1,3 @@
-"""Text cleaning / normalisation utilities.
-
-Pure stdlib. Keeps the authoritative rule wording intact while removing
-markup noise, collapsing whitespace, and normalising unicode punctuation so
-downstream embedding + full-text search behave consistently.
-"""
 from __future__ import annotations
 
 import re

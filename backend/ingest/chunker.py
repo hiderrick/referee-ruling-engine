@@ -1,15 +1,3 @@
-"""Structure-preserving chunk refinement.
-
-The parser already emits chunks at the rulebook's own structural boundaries.
-This module only performs *secondary* refinement:
-
-  * Very long chunks are split at paragraph boundaries (never mid-sentence),
-    carrying all metadata forward and tagging a ``part`` in the subsection so
-    citations stay precise.
-  * Empty / trivially short fragments are dropped.
-
-No fixed-size windowing is applied to reasonably-sized structural units.
-"""
 from __future__ import annotations
 
 from typing import List

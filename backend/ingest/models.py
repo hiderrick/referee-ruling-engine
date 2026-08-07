@@ -1,9 +1,3 @@
-"""Structured data models for rulebook chunks.
-
-Uses stdlib dataclasses so the ingestion pipeline runs with zero third-party
-dependencies. The field names deliberately mirror the metadata schema defined
-in MVP.md so a Pydantic API layer (Phase 3) can adopt them 1:1.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -13,14 +7,17 @@ from typing import List, Optional
 
 
 @dataclass
+class RulebookSource:
+    """Raw rulebook source document before parsing."""
+
+    name: str
+    text: str
+    source_url: str
+    source_type: str  # markdown | html
+
+
+@dataclass
 class RuleChunk:
-    """A single structure-preserving chunk of the NBA rulebook.
-
-    A chunk is the smallest independently-retrievable unit: an individual
-    rule, section, subsection, definition, penalty, exception, or official
-    comment -- never an arbitrary fixed-size slice.
-    """
-
     # --- Identity ---
     chunk_id: str                      # stable hash id (content-addressed)
     document_type: str                 # official_rule | definition | penalty | ...

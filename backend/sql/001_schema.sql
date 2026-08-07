@@ -1,9 +1,8 @@
 -- Phase 1 storage schema for the Scott Foster NBA Rule RAG.
 -- Target: PostgreSQL with the pgvector extension.
 --
--- Embedding dimension defaults to 1536 (OpenAI text-embedding-3-small).
--- If you switch embedding models, update the vector(N) dimension AND
--- re-ingest, since dimensions must match.
+-- The ingestion code replaces vector(1536) with Config.embedding_dimensions
+-- before applying this schema. If you switch embedding dimensions, re-ingest.
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
