@@ -37,7 +37,7 @@ export default function Home() {
     <>
       <Scoreboard />
 
-      <main className="flex flex-1 flex-col py-12 sm:py-16">
+      <main className="flex flex-1 flex-col pt-8 pb-12 sm:-mt-[8vh] sm:pt-8 sm:pb-16">
         {phase === "input" && (
           <ReviewConsole
             value={question}

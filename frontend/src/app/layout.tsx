@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Scott Foster NBA Rule RAG — Official Review",
+  title: "AskTheRef — Official NBA Rule Review",
   description:
     "Describe any basketball play and get a citation-backed ruling from the official NBA rulebook. Legal or illegal? Go to the monitor.",
 };

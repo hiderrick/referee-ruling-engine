@@ -5,16 +5,19 @@ export function Scoreboard() {
   return (
     <header className="w-full">
       <div className="ref-stripes h-3 w-full border-b-4 border-ink" />
-      <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-4 sm:px-6">
-        <div className="nb flex size-14 shrink-0 items-center justify-center bg-orange sm:size-16">
-          <WhistleIcon className="w-9 sm:w-11" />
+      <div className="flex w-full items-center justify-start gap-4 px-6 py-6 sm:gap-5 sm:px-10 sm:py-8">
+        <div className="nb flex size-16 shrink-0 items-center justify-center bg-orange sm:size-20">
+          <WhistleIcon className="w-10 sm:w-14" />
         </div>
         <div className="leading-none">
-          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.25em] text-ink/70">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.25em] text-ink/70 sm:text-xs">
             Official NBA Rulebook · RAG
           </p>
-          <h1 className="font-display text-3xl uppercase leading-[0.9] tracking-wide sm:text-4xl">
-            The Instant Replay Room
+          {/* AskTheRef wordmark — chunky arena marquee logo */}
+          <h1 className="mt-1.5 flex items-baseline font-display text-5xl uppercase leading-[0.85] tracking-tight sm:text-7xl">
+            <span className="text-ink">Ask</span>
+            <span className="text-orange">The</span>
+            <span className="nb ml-1.5 -rotate-2 bg-ink px-2.5 text-whistle">Ref</span>
           </h1>
         </div>
       </div>
