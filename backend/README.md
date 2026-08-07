@@ -1,27 +1,29 @@
 # Scott Foster NBA Rule RAG - Backend
 
-Phase 1 of the MVP: **Rulebook Ingestion**. Turns the official NBA rulebook
-into clean, structured, embedded, queryable rule chunks.
+Backend for the text-only NBA Rule RAG MVP. It ingests the official NBA
+rulebook, retrieves relevant rule chunks with hybrid search, and returns a
+structured citation-backed ruling.
 
 Source of truth: the official NBA rulebook text captured in repo-level
 `rulebook/*.md`, with official NBA source URLs preserved in chunk metadata.
 
-## What Phase 1 does
+## What the backend does
 
 ```
-load sources -> parse hierarchy -> clean text -> chunk (structure-preserving) -> embed -> store
+load sources -> parse hierarchy -> clean text -> chunk -> embed -> store
+question -> embed -> hybrid retrieve -> grounded ruling -> structured response
 ```
 
-Every checklist item from `MVP.md` Phase 1 is covered:
+MVP backend coverage:
 
-| MVP.md Phase 1 task            | Where                              |
-|--------------------------------|------------------------------------|
-| Collect the official rulebook  | `../rulebook/*.md`, `ingest/fetcher.py` |
-| Parse its rule hierarchy       | `ingest/parser.py`                 |
-| Clean the text                 | `ingest/cleaner.py`                |
-| Preserve source URLs           | `parser.py` (official page URLs)   |
-| Store structured rule chunks   | `ingest/storage.py`, `sql/`        |
-| Generate embeddings            | `ingest/embeddings.py`             |
+| MVP task                  | Where                              |
+|---------------------------|------------------------------------|
+| Rulebook ingestion        | `ingest/`                          |
+| Structured storage        | `ingest/storage.py`, `sql/`        |
+| Hybrid retrieval          | `app/retrieval.py`                 |
+| Grounded ruling generation| `app/ruling.py`                    |
+| API response schema       | `app/schemas.py`                   |
+| FastAPI endpoints         | `app/main.py`                      |
 
 Each stored chunk carries the full `MVP.md` metadata schema: `season`,
 `rule_number`, `rule_title`, `section`, `subsection`, `rule_text`, `penalty`,
@@ -30,18 +32,21 @@ Each stored chunk carries the full `MVP.md` metadata schema: `season`,
 structure (rules, sections, definitions, penalties, exceptions, comments) --
 never arbitrary fixed-size windows.
 
-## Offline-first, production-ready
+## Runtime stores: local vs Railway
 
-The pipeline runs with **only the Python standard library** so it works with
-zero network and zero installs. It transparently upgrades to the production
-stack when configured -- no code changes:
+The backend chooses its rule store from environment configuration:
 
-| Concern      | Offline default (now)             | Production (set env var)            |
-|--------------|-----------------------------------|-------------------------------------|
-| Sources      | local Markdown dir / local file   | live HTML fallback                  |
-| Parse        | stdlib Markdown/HTML parsing      | `beautifulsoup4` for HTML fallback  |
-| Embeddings   | deterministic `dev-hash-<dim>`    | OpenAI (`OPENAI_API_KEY`)           |
-| Storage      | SQLite + JSONL                    | Postgres + pgvector (`DATABASE_URL`)|
+- `DATABASE_URL` set: production path, reads Railway/Postgres + pgvector.
+- `DATABASE_URL` absent: local/offline path, reads `backend/data/rules.sqlite3`
+  or `backend/data/rule_chunks.jsonl`.
+
+Railway production should provide `DATABASE_URL`, `OPENAI_API_KEY`,
+`EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS`. If `DATABASE_URL` is present
+without OpenAI config, `/health` reports the configuration error and ruling
+requests return 503 instead of silently using local data.
+
+The ingestion pipeline still runs offline with deterministic dev embeddings,
+but production Postgres ingestion requires real OpenAI embeddings.
 
 > The `dev-hash` embedding is deterministic and dependency-free so the whole
 > pipeline is testable offline. It is **not** semantically meaningful and is
@@ -123,10 +128,26 @@ similarity search. pgvector HNSW indexes support at most 2000 dimensions, so
 the ingestion code skips the HNSW index for 3072-dimensional vectors. Use
 1536 dimensions if you want an HNSW index for this MVP.
 
+## API
+
+```http
+POST /api/v1/rulings
+GET /api/v1/rules/{rule_id}
+GET /health
+```
+
+`POST /api/v1/rulings` returns the MVP schema from `MVP.md`, including
+`confidence` and official citations for supported rulings.
+
 ## Layout
 
 ```
 backend/
+  app/
+    main.py        FastAPI app + endpoints
+    retrieval.py   local/Postgres stores + hybrid retrieval
+    ruling.py      grounded LLM generation + validation/fallback
+    schemas.py     API models
   ingest/
     config.py      env-driven config + backend selection
     models.py      RuleChunk dataclass (mirrors MVP.md schema)
@@ -139,10 +160,5 @@ backend/
     pipeline.py    orchestrator + CLI (run/fetch/stats)
   sql/001_schema.sql
   tests/test_pipeline.py
+  tests/test_app_mvp.py
 ```
-
-## Next (Phase 2)
-
-Hybrid retrieval: pgvector similarity + Postgres full-text search, combined
-and reranked, returning source metadata per hit. The `fts` column and
-`keywords[]` are already in the schema for this.

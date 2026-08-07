@@ -14,6 +14,7 @@ export default function Home() {
   const [phase, setPhase] = useState<Phase>("input");
   const [question, setQuestion] = useState("");
   const [ruling, setRuling] = useState<Ruling | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
 
   async function runReview() {
     const text = question.trim();
@@ -22,14 +23,17 @@ export default function Home() {
     try {
       const result = await requestRuling(text);
       setRuling(result);
+      setErrorMessage("");
       setPhase("result");
-    } catch {
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Unknown backend error.");
       setPhase("error");
     }
   }
 
   function reset() {
     setRuling(null);
+    setErrorMessage("");
     setPhase("input");
   }
 
@@ -66,6 +70,11 @@ export default function Home() {
                 Couldn&apos;t reach the ruling service. Check that the backend is
                 running, then send the play back up.
               </p>
+              {errorMessage && (
+                <p className="mt-3 rounded border-2 border-ink bg-white p-3 font-mono text-xs text-ink/75">
+                  {errorMessage}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={reset}

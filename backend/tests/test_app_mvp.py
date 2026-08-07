@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+BACKEND = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND))
+
+from app.retrieval import LocalRuleStore, get_store  # noqa: E402
+from app.ruling import generate_ruling  # noqa: E402
+from app.schemas import RetrievedRule  # noqa: E402
+from ingest.chunker import refine_chunks  # noqa: E402
+from ingest.config import Config  # noqa: E402
+from ingest.embeddings import embed_chunks  # noqa: E402
+from ingest.fetcher import fetch_rulebook_sources  # noqa: E402
+from ingest.parser import parse_rulebook_sources  # noqa: E402
+from ingest.storage import store_chunks  # noqa: E402
+
+
+RULEBOOK = BACKEND.parent / "rulebook"
+
+
+def _cfg(tmp: Path) -> Config:
+    cfg = Config()
+    cfg.source_file = ""
+    cfg.source_dir = str(RULEBOOK)
+    cfg.data_dir = tmp
+    cfg.openai_api_key = ""
+    cfg.postgres_dsn = ""
+    cfg.dev_embedding_dim = 64
+    cfg.embedding_dimensions = 64
+    cfg.ensure_dirs()
+    return cfg
+
+
+class TestBackendMVP(unittest.TestCase):
+    def setUp(self):
+        self._env = patch.dict(
+            os.environ,
+            {"DATABASE_URL": "", "OPENAI_API_KEY": "", "ENABLE_LLM_RULINGS": "false"},
+            clear=False,
+        )
+        self._env.start()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.cfg = _cfg(Path(self._tmp.name))
+        chunks = refine_chunks(parse_rulebook_sources(fetch_rulebook_sources(self.cfg), self.cfg))
+        embed_chunks(chunks, self.cfg)
+        store_chunks(chunks, self.cfg)
+        self.store = LocalRuleStore(self.cfg)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+        self._env.stop()
+        get_store.cache_clear()
+
+    def _ruling(self, question: str):
+        return generate_ruling(question, self.store.retrieve(question, limit=5))
+
+    def test_local_hybrid_retrieval_returns_source_metadata(self):
+        results = self.store.retrieve("A player gathers the ball and takes three steps before shooting", limit=5)
+        self.assertTrue(results)
+        self.assertTrue(any(r.chunk.rule_number == "10" for r in results))
+        self.assertTrue(all(r.chunk.source_url for r in results))
+        self.assertTrue(all(r.score > 0 for r in results))
+
+    def test_ruling_response_has_mvp_schema_and_citations(self):
+        response = self._ruling("A defender touches the rim while the ball is on it. Is that legal?")
+        self.assertIn(response.ruling, {"Legal", "Illegal", "Insufficient information"})
+        self.assertGreaterEqual(response.confidence, 0)
+        self.assertLessEqual(response.confidence, 1)
+        if response.ruling != "Insufficient information":
+            self.assertTrue(response.citations)
+
+    def test_ambiguous_question_prefers_insufficient_information(self):
+        response = self._ruling("Was that legal?")
+        self.assertEqual(response.ruling, "Insufficient information")
+        self.assertTrue(response.missing_information)
+
+    def test_legal_two_steps_after_gather(self):
+        response = self._ruling("A player gathers the ball while moving and takes two steps before shooting. Is this legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal gather and two-step move")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section XIII")
+        self.assertTrue(response.citations)
+
+    def test_illegal_three_steps_after_gather(self):
+        response = self._ruling("A player gathers the ball and takes three steps before shooting. Is this legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Traveling violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section XIII")
+        self.assertTrue(response.citations)
+
+    def test_legal_standing_pivot(self):
+        response = self._ruling("A player catches the ball standing still, pivots on one foot, and passes. Is this legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal pivot")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section XIII")
+        self.assertTrue(response.citations)
+
+    def test_accidental_foot_contact_is_not_kicked_ball_violation(self):
+        response = self._ruling("The ball accidentally hits a player's foot. Is that a kicked ball violation?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "No kicked ball violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section IV")
+        self.assertTrue(response.citations)
+
+    def test_intentional_kick_is_violation(self):
+        response = self._ruling("A defender intentionally kicks the ball with his foot. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Kicked ball violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section IV")
+        self.assertTrue(response.citations)
+
+    def test_get_rule_accepts_chunk_id_and_rule_number(self):
+        results = self.store.retrieve("traveling pivot foot", limit=1)
+        by_chunk = self.store.get_rule(results[0].chunk.chunk_id)
+        by_rule = self.store.get_rule("Rule 10")
+        self.assertIsNotNone(by_chunk)
+        self.assertIsNotNone(by_rule)
+        self.assertEqual(by_rule.rule_number, "10")
+
+    def test_database_url_selects_postgres_and_requires_openai(self):
+        get_store.cache_clear()
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://example/db", "OPENAI_API_KEY": ""}, clear=False):
+            with self.assertRaises(RuntimeError):
+                get_store()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

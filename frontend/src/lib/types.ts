@@ -20,5 +20,6 @@ export interface Ruling {
   penalty: string | null;
   assumptions: string[];
   missing_information: string[];
+  confidence: number;
   citations: Citation[];
 }

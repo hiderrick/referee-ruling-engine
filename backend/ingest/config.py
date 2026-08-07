@@ -39,33 +39,37 @@ def _env_bool(name: str, default: bool) -> bool:
 
 @dataclass
 class Config:
-    rulebook_url: str = os.getenv("NBA_RULEBOOK_URL", RULEBOOK_URL)
-    season: str = os.getenv("NBA_SEASON", "2025-26")
-    source_dir: str = os.getenv("NBA_RULEBOOK_DIR", str(RULEBOOK_DIR))
-    source_file: str = os.getenv("NBA_SOURCE_FILE", "")
+    rulebook_url: str = field(default_factory=lambda: os.getenv("NBA_RULEBOOK_URL", RULEBOOK_URL))
+    season: str = field(default_factory=lambda: os.getenv("NBA_SEASON", "2025-26"))
+    source_dir: str = field(default_factory=lambda: os.getenv("NBA_RULEBOOK_DIR", str(RULEBOOK_DIR)))
+    source_file: str = field(default_factory=lambda: os.getenv("NBA_SOURCE_FILE", ""))
 
     # --- Storage ---
     data_dir: Path = field(default_factory=lambda: DATA_DIR)
-    postgres_dsn: str = os.getenv("DATABASE_URL", "")
+    postgres_dsn: str = field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
 
     # --- Embeddings ---
-    openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
-    embedding_model: str = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
-    embedding_dimensions: int = int(
-        os.getenv("EMBEDDING_DIMENSIONS")
-        or os.getenv("OPENAI_EMBEDDING_DIMENSIONS")
-        or os.getenv("DEV_EMBEDDING_DIM")
-        or "1536"
+    openai_api_key: str = field(default_factory=lambda: os.getenv("OPENAI_API_KEY", ""))
+    embedding_model: str = field(default_factory=lambda: os.getenv("EMBEDDING_MODEL", "text-embedding-3-small"))
+    embedding_dimensions: int = field(
+        default_factory=lambda: int(
+            os.getenv("EMBEDDING_DIMENSIONS")
+            or os.getenv("OPENAI_EMBEDDING_DIMENSIONS")
+            or os.getenv("DEV_EMBEDDING_DIM")
+            or "1536"
+        )
     )
 
-    dev_embedding_dim: int = int(os.getenv("DEV_EMBEDDING_DIM", "256"))
+    dev_embedding_dim: int = field(default_factory=lambda: int(os.getenv("DEV_EMBEDDING_DIM", "256")))
 
     # --- Behaviour ---
-    cache: bool = _env_bool("NBA_CACHE", True)
-    request_timeout: int = int(os.getenv("NBA_HTTP_TIMEOUT", "30"))
-    user_agent: str = os.getenv(
-        "NBA_USER_AGENT",
-        "ScottFosterNBARAG/0.1 (Phase1 ingestion; contact: eng@localhost)",
+    cache: bool = field(default_factory=lambda: _env_bool("NBA_CACHE", True))
+    request_timeout: int = field(default_factory=lambda: int(os.getenv("NBA_HTTP_TIMEOUT", "30")))
+    user_agent: str = field(
+        default_factory=lambda: os.getenv(
+            "NBA_USER_AGENT",
+            "ScottFosterNBARAG/0.1 (Phase1 ingestion; contact: eng@localhost)",
+        )
     )
 
     @property

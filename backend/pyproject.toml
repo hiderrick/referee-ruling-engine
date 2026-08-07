@@ -30,7 +30,7 @@ nba-ingest = "ingest.pipeline:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["ingest*"]
+include = ["app*", "ingest*"]
 
 # Install with Walmart index once network is available:
 #   uv venv
