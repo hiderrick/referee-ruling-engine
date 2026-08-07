@@ -30,6 +30,46 @@ def _tokens(text: str) -> set[str]:
     }
 
 
+def _domain_boost(question: str, row: dict[str, Any]) -> float:
+    """Small rulebook-aware boost for exact MVP basketball concepts.
+
+    The offline dev embedding is deterministic, not semantic. These boosts keep
+    local MVP behavior aligned with obvious rule references without changing the
+    stored authoritative source.
+    """
+    q = question.lower()
+    rule = str(row.get("rule_number") or "")
+    section = str(row.get("section") or "").upper()
+    subsection = str(row.get("subsection") or "").lower()
+    text = str(row.get("rule_text") or "").lower()
+
+    boost = 0.0
+    if any(term in q for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble"]):
+        if rule == "10" and section == "II":
+            boost += 0.8
+    if any(term in q for term in ["out of bounds", "out-of-bounds", "steps out", "stepped out", "sideline", "baseline"]):
+        if rule == "10" and section in {"I", "XIV", "XV"}:
+            boost += 0.8
+        if rule == "8":
+            boost += 0.35
+    if any(term in q for term in ["three seconds", "three-second", "3 seconds", "3-second", "lane", "paint"]):
+        if rule == "10" and section in {"VI", "VII"}:
+            boost += 0.85
+    if any(term in q for term in ["8 seconds", "eight seconds", "10 seconds", "ten seconds", "advance", "backcourt"]):
+        if rule == "10" and section in {"VIII", "IX"}:
+            boost += 0.85
+    if any(term in q for term in ["rim", "cylinder", "basket interference", "goaltend", "goaltending", "on the basket"]):
+        if rule == "11":
+            boost += 0.9
+    if "challenge" in q:
+        if rule == "14":
+            boost += 0.9
+    if any(term in q for term in ["kick", "kicked", "foot", "leg"]):
+        if rule == "10" and (section == "IV" or "kick" in text or "strike the ball" in subsection):
+            boost += 0.8
+    return boost
+
+
 def _embedding_input(row: dict[str, Any]) -> str:
     return "\n".join(
         part
@@ -139,14 +179,15 @@ class LocalRuleStore(RuleStore):
             except (TypeError, json.JSONDecodeError):
                 row_vec = []
             vector_score = max(cosine_similarity(query_vec, row_vec), 0.0)
-            score = (0.55 * vector_score) + (0.45 * min(keyword_score, 1.0))
+            domain_boost = _domain_boost(question, row)
+            score = (0.50 * vector_score) + (0.40 * min(keyword_score, 1.0)) + domain_boost
             if score > 0:
                 scored.append(
                     RetrievedRule(
                         chunk=_rule_detail(row),
                         score=round(score, 6),
                         vector_score=round(vector_score, 6),
-                        keyword_score=round(keyword_score, 6),
+                        keyword_score=round(keyword_score + domain_boost, 6),
                     )
                 )
 

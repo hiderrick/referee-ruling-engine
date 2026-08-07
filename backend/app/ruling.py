@@ -233,6 +233,176 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
                 confidence=0.82,
             )
 
+    dribble = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "10" and (r.chunk.section or "").upper() == "II")
+    if dribble is not None:
+        if any(term in question for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Double dribble violation",
+                rule=dribble,
+                explanation=(
+                    "The described play says the player ended a dribble and then began another dribble. "
+                    "The retrieved rule says a player may not dribble a second time after voluntarily ending the first dribble."
+                ),
+                assumptions=["The first dribble had voluntarily ended before the second dribble began."],
+                confidence=0.82,
+            )
+
+    out_of_bounds = _first_relevant_rule(retrieved, lambda r: (
+        r.chunk.rule_number == "10"
+        and (r.chunk.section or "").upper() in {"I", "XIV", "XV"}
+    ))
+    if out_of_bounds is not None:
+        if any(term in question for term in ["steps out", "stepped out", "out of bounds", "out-of-bounds"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Out-of-bounds violation",
+                rule=out_of_bounds,
+                explanation=(
+                    "The described play puts the player or ball out of bounds. The retrieved rule treats being the last "
+                    "to touch the ball before it goes out of bounds, or leaving the playing area illegally, as a violation."
+                ),
+                assumptions=["The player was in possession or was the last player to touch the ball before it went out of bounds."],
+                confidence=0.76,
+            )
+
+    offensive_three_seconds = _first_relevant_rule(retrieved, lambda r: (
+        r.chunk.rule_number == "10"
+        and (r.chunk.section or "").upper() == "VI"
+    ))
+    if offensive_three_seconds is not None:
+        if (
+            any(term in question for term in ["three seconds", "three-second", "3 seconds", "3-second", "five seconds", "5 seconds"])
+            and any(term in question for term in ["lane", "paint", "key"])
+            and any(term in question for term in ["offensive", "offense", "attacking"])
+        ):
+            return _supported_response(
+                ruling="Illegal",
+                call="Offensive three-second violation",
+                rule=offensive_three_seconds,
+                explanation=(
+                    "The described play has an offensive player remaining in the lane for longer than three seconds. "
+                    "The retrieved rule prohibits an offensive player from remaining in that part of the lane for more than three seconds while the team controls the ball."
+                ),
+                assumptions=["The offensive team had control in the frontcourt and no exception applied."],
+                confidence=0.8,
+            )
+
+    defensive_three_seconds = _first_relevant_rule(retrieved, lambda r: (
+        r.chunk.rule_number == "10"
+        and (r.chunk.section or "").upper() == "VII"
+    ))
+    if defensive_three_seconds is not None:
+        if (
+            any(term in question for term in ["defensive three", "defender stays", "defender remains", "defensive player"])
+            and any(term in question for term in ["lane", "paint", "key"])
+            and not any(term in question for term in ["actively guarding", "guarding an opponent", "within arm"])
+        ):
+            return _supported_response(
+                ruling="Illegal",
+                call="Defensive three-second violation",
+                rule=defensive_three_seconds,
+                explanation=(
+                    "The described play has a defensive player remaining in the lane without actively guarding. "
+                    "The retrieved rule requires a defensive player in the lane area to be actively guarding an opponent within three seconds."
+                ),
+                assumptions=["The defender was not actively guarding an opponent and no shot/control exception applied."],
+                confidence=0.76,
+            )
+
+    eight_seconds = _first_relevant_rule(retrieved, lambda r: (
+        r.chunk.rule_number == "10"
+        and (r.chunk.section or "").upper() == "VIII"
+    ))
+    if eight_seconds is not None:
+        seconds = _second_count(question)
+        if seconds is not None and seconds > 8 and any(term in question for term in ["advance", "backcourt", "frontcourt"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Eight-second backcourt violation",
+                rule=eight_seconds,
+                explanation=(
+                    "The described play says the team stayed in the backcourt for more than eight seconds before advancing. "
+                    "The retrieved rule prohibits continuous possession in the backcourt for more than eight consecutive seconds."
+                ),
+                assumptions=["The team had continuous possession in its backcourt and no reset exception applied."],
+                confidence=0.8,
+            )
+
+    ball_in_backcourt = _first_relevant_rule(retrieved, lambda r: (
+        r.chunk.rule_number == "10"
+        and (r.chunk.section or "").upper() == "IX"
+    ))
+    if ball_in_backcourt is not None:
+        if any(term in question for term in ["backcourt violation", "frontcourt to backcourt", "over and back", "first to touch"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Backcourt violation",
+                rule=ball_in_backcourt,
+                explanation=(
+                    "The described play matches the retrieved backcourt rule: a player may not be first to touch a ball "
+                    "that he or a teammate caused to go from frontcourt to backcourt while the team was in control."
+                ),
+                assumptions=["The team had control and caused the ball to move from frontcourt to backcourt before touching it first."],
+                confidence=0.76,
+            )
+
+    basket_interference = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "11")
+    if basket_interference is not None:
+        if any(term in question for term in ["touches the rim", "touches rim", "grabs the rim", "pulls the rim"]) and any(
+            term in question for term in ["ball is on", "ball on", "on the basket", "within the basket", "on it"]
+        ):
+            return _supported_response(
+                ruling="Illegal",
+                call="Basket interference",
+                rule=basket_interference,
+                explanation=(
+                    "The described play has a player touching the rim or basket while the ball is on or within the basket. "
+                    "The retrieved basket-interference/goaltending rule prohibits this action."
+                ),
+                assumptions=["The ball was live and was on or within the basket when the rim was touched."],
+                confidence=0.8,
+            )
+        if "goaltend" in question or "goaltending" in question:
+            return _supported_response(
+                ruling="Illegal",
+                call="Goaltending",
+                rule=basket_interference,
+                explanation=(
+                    "The described play concerns goaltending or basket interference and the retrieved rule lists prohibited "
+                    "actions involving the ball near the basket, rim, or cylinder."
+                ),
+                assumptions=["The shot or ball location met the rule's goaltending/basket-interference conditions."],
+                confidence=0.68,
+            )
+
+    challenge = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "14")
+    if challenge is not None and "challenge" in question:
+        if any(term in question for term in ["foul", "out-of-bounds", "out of bounds", "goaltending", "basket interference"]):
+            return _supported_response(
+                ruling="Legal",
+                call="Challengeable event",
+                rule=challenge,
+                explanation=(
+                    "The retrieved Coach's Challenge rule allows a team to challenge certain called events, including "
+                    "called fouls, called out-of-bounds violations, and called goaltending or basket-interference violations."
+                ),
+                assumptions=["The team has an available Challenge and follows the timeout/signal procedure in Rule 14."],
+                confidence=0.74,
+            )
+        if any(term in question for term in ["travel", "double dribble", "three-second", "three seconds", "non-call", "no-call"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Not a challengeable event",
+                rule=challenge,
+                explanation=(
+                    "The retrieved Coach's Challenge rule says violations such as traveling, double dribble, and three-seconds, "
+                    "as well as non-calls, are not challengeable events."
+                ),
+                assumptions=["The challenge is aimed only at that non-reviewable event and not at a separately challengeable called foul."],
+                confidence=0.76,
+            )
+
     return None
 
 
@@ -306,6 +476,28 @@ def _step_count(question: str) -> int | None:
         return int(m.group(1))
     for word, value in word_numbers.items():
         if re.search(rf"\b{word}\s+steps?\b", question):
+            return value
+    return None
+
+
+def _second_count(question: str) -> int | None:
+    word_numbers = {
+        "one": 1,
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+        "seven": 7,
+        "eight": 8,
+        "nine": 9,
+        "ten": 10,
+    }
+    m = re.search(r"\b([1-9]|1[0-9])\s+seconds?\b", question)
+    if m:
+        return int(m.group(1))
+    for word, value in word_numbers.items():
+        if re.search(rf"\b{word}\s+seconds?\b", question):
             return value
     return None
 

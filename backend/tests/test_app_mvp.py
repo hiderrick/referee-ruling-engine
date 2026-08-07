@@ -120,6 +120,61 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.section, "Section IV")
         self.assertTrue(response.citations)
 
+    def test_double_dribble_is_violation(self):
+        response = self._ruling("A player dribbles, stops, then starts dribbling again. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Double dribble violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section II")
+        self.assertTrue(response.citations)
+
+    def test_basket_interference_rim_touch_is_violation(self):
+        response = self._ruling("A defender touches the rim while the ball is on it. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Basket interference")
+        self.assertEqual(response.rule_number, "Rule 11")
+        self.assertEqual(response.section, "Section I")
+        self.assertTrue(response.citations)
+
+    def test_out_of_bounds_is_violation(self):
+        response = self._ruling("A player steps out of bounds while holding the ball. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Out-of-bounds violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertTrue(response.citations)
+
+    def test_offensive_three_seconds_is_violation(self):
+        response = self._ruling("An offensive player stays in the lane for five seconds. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Offensive three-second violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section VI")
+        self.assertTrue(response.citations)
+
+    def test_ten_seconds_in_backcourt_is_violation(self):
+        response = self._ruling("A team takes 10 seconds to advance the ball from the backcourt. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Eight-second backcourt violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section VIII")
+        self.assertTrue(response.citations)
+
+    def test_foul_call_is_challengeable(self):
+        response = self._ruling("Can a coach challenge a foul call?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Challengeable event")
+        self.assertEqual(response.rule_number, "Rule 14")
+        self.assertEqual(response.section, "Section I")
+        self.assertTrue(response.citations)
+
+    def test_traveling_is_not_challengeable(self):
+        response = self._ruling("Can a coach challenge a traveling violation?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Not a challengeable event")
+        self.assertEqual(response.rule_number, "Rule 14")
+        self.assertEqual(response.section, "Section I")
+        self.assertTrue(response.citations)
+
     def test_get_rule_accepts_chunk_id_and_rule_number(self):
         results = self.store.retrieve("traveling pivot foot", limit=1)
         by_chunk = self.store.get_rule(results[0].chunk.chunk_id)
