@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from ingest.config import load_config
 
-from .schemas import Citation, RetrievedRule, RulingResponse
+from .schemas import Citation, PlayFacts, RetrievedRule, RulingEvaluation, RulingResponse
 
 
 SUPPORTED_RULINGS = {"Legal", "Illegal", "Insufficient information"}
@@ -44,33 +44,103 @@ def _generate_with_openai(question: str, retrieved: list[RetrievedRule], api_key
     from openai import OpenAI  # type: ignore
 
     client = OpenAI(api_key=api_key)
-    model = os.getenv("RULING_MODEL", "gpt-4.1-mini")
+    fact_model = os.getenv("FACT_EXTRACTION_MODEL", os.getenv("RULING_MODEL", "gpt-4.1-mini"))
+    ruling_model = os.getenv("RULING_MODEL", "gpt-4.1-mini")
     rules = [r.prompt_dict() for r in retrieved]
-    resp = client.chat.completions.create(
+
+    facts = _extract_play_facts(client, fact_model, question)
+    evaluation = _evaluate_structured_ruling(client, ruling_model, facts, rules)
+    return _validate_generated(_evaluation_to_generated_data(evaluation, retrieved), retrieved)
+
+
+def _extract_play_facts(client: Any, model: str, question: str) -> PlayFacts:
+    resp = client.beta.chat.completions.parse(
         model=model,
         temperature=0.1,
-        response_format={"type": "json_object"},
         messages=[
             {
                 "role": "system",
                 "content": (
-                    "You are an NBA rules RAG engine. Use only the retrieved NBA rule chunks as authoritative evidence. "
-                    "Never invent rule numbers, sections, penalties, or citations. If the facts are ambiguous or the "
-                    "retrieved evidence does not support a ruling, return Insufficient information. Return only JSON "
-                    "with keys: ruling, call, explanation, rule_number, section, penalty, assumptions, "
-                    "missing_information, confidence, citations. ruling must be Legal, Illegal, or Insufficient information. "
-                    "citations must use source_url values from the retrieved chunks."
+                    "You are an expert NBA referee assistant. Extract only objective facts from the user's play "
+                    "description. Do not decide whether the play is legal."
                 ),
             },
             {
                 "role": "user",
-                "content": json.dumps({"question": question, "retrieved_rules": rules}, ensure_ascii=False),
+                "content": question,
             },
         ],
+        response_format=PlayFacts,
     )
-    content = resp.choices[0].message.content or "{}"
-    data = json.loads(content)
-    return _validate_generated(data, retrieved)
+    parsed = resp.choices[0].message.parsed
+    if parsed is None:
+        raise ValueError("OpenAI fact extraction returned no parsed PlayFacts")
+    return parsed
+
+
+def _evaluate_structured_ruling(
+    client: Any,
+    model: str,
+    facts: PlayFacts,
+    rules: list[dict[str, Any]],
+) -> RulingEvaluation:
+    resp = client.beta.chat.completions.parse(
+        model=model,
+        temperature=0.1,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You are an NBA rules RAG engine. Evaluate normalized play facts using only the retrieved NBA rule "
+                    "chunks as authoritative evidence. Never invent rule numbers, sections, penalties, or citations. "
+                    "Use only source_url values copied exactly from retrieved chunks in cited_source_urls. If the facts "
+                    "are ambiguous or the retrieved evidence does not support a ruling, return Insufficient information."
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "play_facts": facts.model_dump(),
+                        "retrieved_rules": rules,
+                        "instructions": [
+                            "Return Legal when the facts satisfy an allowed rule or exception.",
+                            "Return Illegal when the facts satisfy a prohibited condition.",
+                            "Return Insufficient information when a required fact is missing.",
+                            "Base the answer only on the provided retrieved rule chunks.",
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+            },
+        ],
+        response_format=RulingEvaluation,
+    )
+    parsed = resp.choices[0].message.parsed
+    if parsed is None:
+        raise ValueError("OpenAI rule evaluation returned no parsed RulingEvaluation")
+    return parsed
+
+
+def _evaluation_to_generated_data(evaluation: RulingEvaluation, retrieved: list[RetrievedRule]) -> dict[str, Any]:
+    by_url = {r.chunk.source_url: r for r in retrieved if r.chunk.source_url}
+    citations = [
+        {"title": _citation(by_url[url]).title, "source_url": url}
+        for url in evaluation.cited_source_urls
+        if url in by_url
+    ]
+    return {
+        "ruling": evaluation.ruling,
+        "call": evaluation.call,
+        "explanation": evaluation.explanation,
+        "rule_number": evaluation.rule_number,
+        "section": evaluation.section,
+        "penalty": evaluation.penalty,
+        "assumptions": evaluation.assumptions,
+        "missing_information": evaluation.missing_information,
+        "confidence": evaluation.confidence,
+        "citations": citations,
+    }
 
 
 def _validate_generated(data: dict[str, Any], retrieved: list[RetrievedRule]) -> RulingResponse:

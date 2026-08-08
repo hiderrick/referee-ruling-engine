@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +13,7 @@ sys.path.insert(0, str(BACKEND))
 
 from app.retrieval import LocalRuleStore, get_store  # noqa: E402
 from app.ruling import generate_ruling  # noqa: E402
-from app.schemas import RetrievedRule  # noqa: E402
+from app.schemas import PlayFacts, RetrievedRule, RulingEvaluation  # noqa: E402
 from ingest.chunker import refine_chunks  # noqa: E402
 from ingest.config import Config  # noqa: E402
 from ingest.embeddings import embed_chunks  # noqa: E402
@@ -74,6 +75,82 @@ class TestBackendMVP(unittest.TestCase):
         self.assertLessEqual(response.confidence, 1)
         if response.ruling != "Insufficient information":
             self.assertTrue(response.citations)
+
+    def test_llm_path_extracts_facts_then_evaluates_against_retrieved_rules(self):
+        retrieved = self.store.retrieve("A player gathers the ball and takes two steps before shooting.", limit=5)
+        source_url = next(r.chunk.source_url for r in retrieved if r.chunk.rule_number == "10" and r.chunk.source_url)
+
+        class _FakeMessage:
+            def __init__(self, parsed):
+                self.parsed = parsed
+
+        class _FakeChoice:
+            def __init__(self, parsed):
+                self.message = _FakeMessage(parsed)
+
+        class _FakeResponse:
+            def __init__(self, parsed):
+                self.choices = [_FakeChoice(parsed)]
+
+        class _FakeCompletions:
+            def __init__(self):
+                self.calls = []
+
+            def parse(self, **kwargs):
+                self.calls.append(kwargs)
+                if kwargs["response_format"] is PlayFacts:
+                    return _FakeResponse(
+                        PlayFacts(
+                            action="shooting after gather",
+                            actor="offensive player",
+                            timing="after gathering and taking two steps",
+                            location=None,
+                            possession_control="player control after gather",
+                            contact_type=None,
+                            exceptions=[],
+                        )
+                    )
+                return _FakeResponse(
+                    RulingEvaluation(
+                        ruling="Legal",
+                        call="Legal gather and two-step move",
+                        explanation="The retrieved traveling rule allows two steps after the gather before shooting.",
+                        rule_number="10",
+                        section="XIII",
+                        penalty=None,
+                        assumptions=["The ball was released before any additional step."],
+                        missing_information=[],
+                        confidence=0.81,
+                        cited_source_urls=[source_url],
+                    )
+                )
+
+        fake_completions = _FakeCompletions()
+
+        class _FakeOpenAI:
+            def __init__(self, api_key):
+                self.api_key = api_key
+                self.beta = types.SimpleNamespace(
+                    chat=types.SimpleNamespace(completions=fake_completions)
+                )
+
+        fake_openai_module = types.SimpleNamespace(OpenAI=_FakeOpenAI)
+        with patch.dict(
+            os.environ,
+            {"OPENAI_API_KEY": "test-key", "ENABLE_LLM_RULINGS": "true"},
+            clear=False,
+        ), patch.dict(sys.modules, {"openai": fake_openai_module}):
+            response = generate_ruling(
+                "A player picks up the ball and takes a pair of strides before laying it in. Is this legal?",
+                retrieved,
+            )
+
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal gather and two-step move")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section XIII")
+        self.assertEqual(response.citations[0].source_url, source_url)
+        self.assertEqual([call["response_format"] for call in fake_completions.calls], [PlayFacts, RulingEvaluation])
 
     def test_ambiguous_question_prefers_insufficient_information(self):
         response = self._ruling("Was that legal?")

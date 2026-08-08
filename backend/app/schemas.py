@@ -30,6 +30,37 @@ class RulingResponse(BaseModel):
     citations: list[Citation]
 
 
+class PlayFacts(BaseModel):
+    action: str = Field(
+        description="Primary basketball action, such as dribbling, shooting, passing, screening, or challenging."
+    )
+    actor: str = Field(description="Player, team, coach, or official involved in the action.")
+    timing: str | None = Field(description="Timing facts, such as after gathering, before expiration, or for a stated count.")
+    location: str | None = Field(
+        description="Court location, such as backcourt, frontcourt, lane, paint, rim, or out of bounds."
+    )
+    possession_control: str | None = Field(
+        description="Ball possession or control state, such as team control, player control, loose ball, or ended dribble."
+    )
+    contact_type: str | None = Field(description="Physical contact details, if any.")
+    exceptions: list[str] = Field(description="Potential rule exceptions described in the play facts.")
+
+
+class RulingEvaluation(BaseModel):
+    ruling: RulingVerdict
+    call: str | None
+    explanation: str
+    rule_number: str | None
+    section: str | None
+    penalty: str | None
+    assumptions: list[str]
+    missing_information: list[str]
+    confidence: float = Field(ge=0.0, le=1.0)
+    cited_source_urls: list[str] = Field(
+        description="source_url values copied exactly from the retrieved rule chunks used for the ruling."
+    )
+
+
 class RuleDetail(BaseModel):
     chunk_id: str
     document_type: str
