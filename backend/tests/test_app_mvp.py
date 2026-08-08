@@ -152,6 +152,99 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.citations[0].source_url, source_url)
         self.assertEqual([call["response_format"] for call in fake_completions.calls], [PlayFacts, RulingEvaluation])
 
+    def test_llm_missing_facts_cannot_return_illegal(self):
+        retrieved = self.store.retrieve("A player takes one step without dribbling, then dribbles.", limit=5)
+        source_url = next(r.chunk.source_url for r in retrieved if r.chunk.source_url)
+
+        data = {
+            "ruling": "Illegal",
+            "call": "Traveling violation",
+            "explanation": "The player traveled.",
+            "rule_number": "10",
+            "section": "XIII",
+            "penalty": None,
+            "assumptions": ["The player took more than the allowed steps."],
+            "missing_information": ["Exact number of steps taken without dribbling."],
+            "confidence": 0.7,
+            "citations": [{"title": "Rule 10", "source_url": source_url}],
+        }
+
+        from app.ruling import _validate_generated  # noqa: PLC0415
+
+        response = _validate_generated(data, retrieved)
+        self.assertEqual(response.ruling, "Insufficient information")
+        self.assertIsNone(response.call)
+
+    def test_llm_illegal_overcall_uses_legal_deterministic_guardrail(self):
+        retrieved = self.store.retrieve(
+            "A player takes one step without dribbling but dribbles and then takes another step",
+            limit=5,
+        )
+        source_url = next(r.chunk.source_url for r in retrieved if r.chunk.rule_number == "10" and r.chunk.source_url)
+
+        class _FakeMessage:
+            def __init__(self, parsed):
+                self.parsed = parsed
+
+        class _FakeChoice:
+            def __init__(self, parsed):
+                self.message = _FakeMessage(parsed)
+
+        class _FakeResponse:
+            def __init__(self, parsed):
+                self.choices = [_FakeChoice(parsed)]
+
+        class _FakeCompletions:
+            def parse(self, **kwargs):
+                if kwargs["response_format"] is PlayFacts:
+                    return _FakeResponse(
+                        PlayFacts(
+                            action="one step before starting a dribble",
+                            actor="offensive player",
+                            timing="before dribbling",
+                            location=None,
+                            possession_control="has not yet dribbled",
+                            contact_type=None,
+                            exceptions=[],
+                        )
+                    )
+                return _FakeResponse(
+                    RulingEvaluation(
+                        ruling="Illegal",
+                        call="Traveling violation",
+                        explanation="Incorrect model overcall.",
+                        rule_number="10",
+                        section="XIII",
+                        penalty=None,
+                        assumptions=["The player took more than the allowed two steps without dribbling."],
+                        missing_information=[],
+                        confidence=0.71,
+                        cited_source_urls=[source_url],
+                    )
+                )
+
+        class _FakeOpenAI:
+            def __init__(self, api_key):
+                self.beta = types.SimpleNamespace(
+                    chat=types.SimpleNamespace(completions=_FakeCompletions())
+                )
+
+        fake_openai_module = types.SimpleNamespace(OpenAI=_FakeOpenAI)
+        with patch.dict(
+            os.environ,
+            {"OPENAI_API_KEY": "test-key", "ENABLE_LLM_RULINGS": "true"},
+            clear=False,
+        ), patch.dict(sys.modules, {"openai": fake_openai_module}):
+            response = generate_ruling(
+                "A player takes one step without dribbling but dribbles and then takes another step",
+                retrieved,
+            )
+
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal one step before starting dribble")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section XIII")
+
     def test_ambiguous_question_prefers_insufficient_information(self):
         response = self._ruling("Was that legal?")
         self.assertEqual(response.ruling, "Insufficient information")
@@ -161,6 +254,14 @@ class TestBackendMVP(unittest.TestCase):
         response = self._ruling("A player gathers the ball while moving and takes two steps before shooting. Is this legal?")
         self.assertEqual(response.ruling, "Legal")
         self.assertEqual(response.call, "Legal gather and two-step move")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section XIII")
+        self.assertTrue(response.citations)
+
+    def test_legal_one_step_before_starting_dribble(self):
+        response = self._ruling("A player takes one step without dribbling but dribbles and then takes another step. Is this legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal one step before starting dribble")
         self.assertEqual(response.rule_number, "Rule 10")
         self.assertEqual(response.section, "Section XIII")
         self.assertTrue(response.citations)

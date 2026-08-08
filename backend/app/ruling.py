@@ -31,7 +31,8 @@ def generate_ruling(question: str, retrieved: list[RetrievedRule]) -> RulingResp
     cfg = load_config()
     if cfg.openai_api_key and os.getenv("ENABLE_LLM_RULINGS", "true").lower() not in {"0", "false", "no"}:
         try:
-            return _generate_with_openai(question, retrieved, cfg.openai_api_key)
+            generated = _generate_with_openai(question, retrieved, cfg.openai_api_key)
+            return _apply_deterministic_guardrail(question, retrieved, generated)
         except Exception:
             # Local/dev resilience: keep the API usable if generation fails.
             # Citation validation still happens in the heuristic path.
@@ -49,7 +50,7 @@ def _generate_with_openai(question: str, retrieved: list[RetrievedRule], api_key
     rules = [r.prompt_dict() for r in retrieved]
 
     facts = _extract_play_facts(client, fact_model, question)
-    evaluation = _evaluate_structured_ruling(client, ruling_model, facts, rules)
+    evaluation = _evaluate_structured_ruling(client, ruling_model, question, facts, rules)
     return _validate_generated(_evaluation_to_generated_data(evaluation, retrieved), retrieved)
 
 
@@ -81,6 +82,7 @@ def _extract_play_facts(client: Any, model: str, question: str) -> PlayFacts:
 def _evaluate_structured_ruling(
     client: Any,
     model: str,
+    question: str,
     facts: PlayFacts,
     rules: list[dict[str, Any]],
 ) -> RulingEvaluation:
@@ -94,19 +96,24 @@ def _evaluate_structured_ruling(
                     "You are an NBA rules RAG engine. Evaluate normalized play facts using only the retrieved NBA rule "
                     "chunks as authoritative evidence. Never invent rule numbers, sections, penalties, or citations. "
                     "Use only source_url values copied exactly from retrieved chunks in cited_source_urls. If the facts "
-                    "are ambiguous or the retrieved evidence does not support a ruling, return Insufficient information."
+                    "are ambiguous or the retrieved evidence does not support a ruling, return Insufficient information. "
+                    "Do not add illegal facts in assumptions. If a required fact is missing, the ruling must be "
+                    "Insufficient information, not Legal or Illegal."
                 ),
             },
             {
                 "role": "user",
                 "content": json.dumps(
                     {
+                        "original_question": question,
                         "play_facts": facts.model_dump(),
                         "retrieved_rules": rules,
                         "instructions": [
                             "Return Legal when the facts satisfy an allowed rule or exception.",
                             "Return Illegal when the facts satisfy a prohibited condition.",
                             "Return Insufficient information when a required fact is missing.",
+                            "Do not treat a player starting a dribble as a second dribble unless the original question says the player voluntarily ended a first dribble and then began another.",
+                            "When Rule 10 Section XIII says a player who has not yet dribbled may take one step before releasing the ball, a described one-step release into a dribble is legal unless another retrieved rule condition is violated.",
                             "Base the answer only on the provided retrieved rule chunks.",
                         ],
                     },
@@ -173,6 +180,15 @@ def _validate_generated(data: dict[str, Any], retrieved: list[RetrievedRule]) ->
             "The generated answer did not include a citation from the retrieved rule text."
         ]
 
+    missing_information = [str(v) for v in data.get("missing_information") or []]
+    if ruling != "Insufficient information" and missing_information:
+        ruling = "Insufficient information"
+        data["call"] = None
+        data["explanation"] = (
+            "The generated answer identified missing facts needed for a final ruling, so it cannot support a legal "
+            "or illegal call."
+        )
+
     return RulingResponse(
         ruling=ruling,  # type: ignore[arg-type]
         call=data.get("call") if ruling != "Insufficient information" else data.get("call"),
@@ -181,10 +197,25 @@ def _validate_generated(data: dict[str, Any], retrieved: list[RetrievedRule]) ->
         section=_normalise_section(section),
         penalty=data.get("penalty"),
         assumptions=[str(v) for v in data.get("assumptions") or []],
-        missing_information=[str(v) for v in data.get("missing_information") or []],
+        missing_information=missing_information,
         confidence=max(0.0, min(float(data.get("confidence") or 0.0), 1.0)),
         citations=citations,
     )
+
+
+def _apply_deterministic_guardrail(
+    question: str,
+    retrieved: list[RetrievedRule],
+    generated: RulingResponse,
+) -> RulingResponse:
+    deterministic = _deterministic_mvp_ruling(question.lower(), retrieved)
+    if deterministic is None:
+        return generated
+    if generated.ruling == "Insufficient information":
+        return deterministic
+    if generated.ruling == "Illegal" and deterministic.ruling == "Legal":
+        return deterministic
+    return generated
 
 
 def _generate_heuristic(question: str, retrieved: list[RetrievedRule]) -> RulingResponse:
@@ -219,6 +250,12 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
             term in question
             for term in ["returns to the floor", "return to the floor", "comes back down", "touches the floor again"]
         )
+        one_step_before_dribble = (
+            steps == 1
+            and any(term in question for term in ["without dribbling", "before dribbling", "has not yet dribbled"])
+            and any(term in question for term in ["dribbles", "starts a dribble", "starts dribbling", "begins a dribble", "begins dribbling"])
+            and not any(term in question for term in ["dribbles again", "starts dribbling again", "second dribble", "double dribble"])
+        )
 
         if pivot_returns:
             return _supported_response(
@@ -231,6 +268,18 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
                 ),
                 assumptions=["The referenced foot was the established pivot foot."],
                 confidence=0.78,
+            )
+        if one_step_before_dribble:
+            return _supported_response(
+                ruling="Legal",
+                call="Legal one step before starting dribble",
+                rule=traveling,
+                explanation=(
+                    "The described play has the player take one step before releasing the ball to dribble. The retrieved "
+                    "traveling rule allows a player who has not yet dribbled to take one step prior to releasing the ball."
+                ),
+                assumptions=["The player had not already voluntarily ended a previous dribble and released the ball before taking any additional non-dribbling step."],
+                confidence=0.76,
             )
         if steps is not None and steps >= 3 and mentions_gather and mentions_shot_or_pass:
             return _supported_response(
