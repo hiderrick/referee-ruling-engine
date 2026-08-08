@@ -266,6 +266,17 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.section, "Section XIII")
         self.assertTrue(response.citations)
 
+    def test_pivot_foot_lifted_before_starting_dribble_is_travel(self):
+        response = self._ruling(
+            "A player receives a pass, establishes their left foot as the pivot foot, lifts their left foot off the floor, "
+            "and then bounces the ball to start a dribble. Is this legal?"
+        )
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Traveling violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section XIII")
+        self.assertTrue(response.citations)
+
     def test_illegal_three_steps_after_gather(self):
         response = self._ruling("A player gathers the ball and takes three steps before shooting. Is this legal?")
         self.assertEqual(response.ruling, "Illegal")
@@ -322,6 +333,17 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.section, "Section II")
         self.assertTrue(response.citations)
 
+    def test_hand_under_lower_half_pause_then_continuation_dribble_is_carry(self):
+        response = self._ruling(
+            "A player dribbles up court, puts their hand underneath the lower half of the ball to pause its motion, "
+            "hesitates to trick the defender, and then pushes the ball back down into a continuation dribble. Is this legal?"
+        )
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Carrying violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section II")
+        self.assertTrue(response.citations)
+
     def test_basket_interference_rim_touch_is_violation(self):
         response = self._ruling("A defender touches the rim while the ball is on it. Is that legal?")
         self.assertEqual(response.ruling, "Illegal")
@@ -341,6 +363,16 @@ class TestBackendMVP(unittest.TestCase):
         response = self._ruling("A player jumps from inbounds and saves the ball before landing out of bounds. Is that legal?")
         self.assertEqual(response.ruling, "Legal")
         self.assertEqual(response.call, "Legal save from inbounds")
+        self.assertTrue(response.citations)
+
+    def test_defender_leaves_court_to_bypass_screen_is_illegal(self):
+        response = self._ruling(
+            "A defender gets caught in a tight screen near the sideline. To bypass the screener, the defender steps out "
+            "of bounds around the baseline/sideline, runs around the obstacle, and steps back inbounds to contest the play. "
+            "Is this legal?"
+        )
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Leaving the playing court violation")
         self.assertTrue(response.citations)
 
     def test_offensive_three_seconds_is_violation(self):

@@ -44,17 +44,22 @@ def _domain_boost(question: str, row: dict[str, Any]) -> float:
     text = str(row.get("rule_text") or "").lower()
 
     boost = 0.0
-    if any(term in q for term in ["travel", "traveling", "gather", "step without dribbling", "without dribbling", "before dribbling", "has not yet dribbled"]):
+    if any(term in q for term in ["travel", "traveling", "gather", "pivot foot", "start a dribble", "starts a dribble", "starting a dribble", "step without dribbling", "without dribbling", "before dribbling", "has not yet dribbled"]):
         if rule == "10" and section == "XIII":
             boost += 0.9
-    if any(term in q for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble", "carry", "carries", "carrying", "palms the ball", "hand under the ball"]):
+    if any(term in q for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble", "carry", "carries", "carrying", "palms the ball", "hand under the ball", "hand underneath", "lower half of the ball", "pause its motion", "continuation dribble"]):
         if rule == "10" and section == "II":
-            boost += 0.8
+            boost += 1.1
     if any(term in q for term in ["out of bounds", "out-of-bounds", "steps out", "stepped out", "sideline", "baseline"]):
         if rule == "10" and section in {"I", "XIV", "XV"}:
             boost += 0.8
         if rule == "8":
             boost += 0.35
+    if any(term in q for term in ["leave the playing court", "leaves the playing court", "leaves the playing area", "steps out of bounds", "stepped out of bounds", "runs around", "bypass the screener", "bypass a screener"]):
+        if rule == "3":
+            boost += 0.9
+        if rule == "10" and section in {"XIV", "XV"}:
+            boost += 0.9
     if any(term in q for term in ["three seconds", "three-second", "3 seconds", "3-second", "lane", "paint"]):
         if rule == "10" and section in {"VI", "VII"}:
             boost += 0.85
@@ -85,9 +90,10 @@ def _domain_boost(question: str, row: dict[str, Any]) -> float:
 def _domain_query_flags(question: str) -> dict[str, bool]:
     q = question.lower()
     return {
-        "q_traveling": any(term in q for term in ["travel", "traveling", "gather", "step without dribbling", "without dribbling", "before dribbling", "has not yet dribbled"]),
-        "q_double_dribble": any(term in q for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble", "carry", "carries", "carrying", "palms the ball", "hand under the ball"]),
+        "q_traveling": any(term in q for term in ["travel", "traveling", "gather", "pivot foot", "start a dribble", "starts a dribble", "starting a dribble", "step without dribbling", "without dribbling", "before dribbling", "has not yet dribbled"]),
+        "q_double_dribble": any(term in q for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble", "carry", "carries", "carrying", "palms the ball", "hand under the ball", "hand underneath", "lower half of the ball", "pause its motion", "continuation dribble"]),
         "q_out_of_bounds": any(term in q for term in ["out of bounds", "out-of-bounds", "steps out", "stepped out", "sideline", "baseline"]),
+        "q_leaves_court": any(term in q for term in ["leave the playing court", "leaves the playing court", "leaves the playing area", "steps out of bounds", "stepped out of bounds", "runs around", "bypass the screener", "bypass a screener"]),
         "q_three_seconds": any(term in q for term in ["three seconds", "three-second", "3 seconds", "3-second", "lane", "paint"]),
         "q_backcourt_clock": any(term in q for term in ["8 seconds", "eight seconds", "10 seconds", "ten seconds", "advance", "backcourt"]),
         "q_shot_clock": any(term in q for term in ["shot clock", "24 seconds", "twenty four seconds", "twenty-four seconds", "hits the rim", "hit the rim"]),
@@ -294,8 +300,10 @@ class PostgresRuleStore(RuleStore):
                             0.0::float AS vector_score,
                             CASE
                                 WHEN %(q_traveling)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'XIII' THEN 0.95
-                                WHEN %(q_double_dribble)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'II' THEN 0.95
+                                WHEN %(q_double_dribble)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'II' THEN 1.15
                                 WHEN %(q_out_of_bounds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('I', 'XIV', 'XV') THEN 0.95
+                                WHEN %(q_leaves_court)s AND rc.rule_number = '3' THEN 0.95
+                                WHEN %(q_leaves_court)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('XIV', 'XV') THEN 0.95
                                 WHEN %(q_three_seconds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VI', 'VII') THEN 0.95
                                 WHEN %(q_backcourt_clock)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VIII', 'IX') THEN 0.95
                                 WHEN %(q_shot_clock)s AND rc.rule_number = '7' THEN 0.95
@@ -315,6 +323,8 @@ class PostgresRuleStore(RuleStore):
                             (%(q_traveling)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'XIII')
                             OR (%(q_double_dribble)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'II')
                             OR (%(q_out_of_bounds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('I', 'XIV', 'XV'))
+                            OR (%(q_leaves_court)s AND rc.rule_number = '3')
+                            OR (%(q_leaves_court)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('XIV', 'XV'))
                             OR (%(q_three_seconds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VI', 'VII'))
                             OR (%(q_backcourt_clock)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VIII', 'IX'))
                             OR (%(q_shot_clock)s AND rc.rule_number = '7')

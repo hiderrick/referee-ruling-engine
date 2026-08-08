@@ -250,6 +250,11 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
             term in question
             for term in ["returns to the floor", "return to the floor", "comes back down", "touches the floor again"]
         )
+        pivot_lifted_to_start_dribble = (
+            "pivot foot" in question
+            and any(term in question for term in ["lifts", "lifted", "raises", "raised", "off the floor", "loses contact"])
+            and any(term in question for term in ["start a dribble", "starts a dribble", "starting a dribble", "bounces the ball", "bounce the ball", "dribbles"])
+        )
         one_step_before_dribble = (
             steps == 1
             and any(term in question for term in ["without dribbling", "before dribbling", "has not yet dribbled"])
@@ -268,6 +273,19 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
                 ),
                 assumptions=["The referenced foot was the established pivot foot."],
                 confidence=0.78,
+            )
+        if pivot_lifted_to_start_dribble:
+            return _supported_response(
+                ruling="Illegal",
+                call="Traveling violation",
+                rule=traveling,
+                explanation=(
+                    "The described play has the player lift the established pivot foot before releasing the ball to start "
+                    "a dribble. The retrieved traveling rule requires the ball to be out of the player's hand before the "
+                    "pivot foot is raised when starting a dribble."
+                ),
+                assumptions=["The left foot was the established pivot foot and the ball was still in the player's hand when that foot was lifted."],
+                confidence=0.82,
             )
         if one_step_before_dribble:
             return _supported_response(
@@ -378,7 +396,7 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
                 assumptions=["The first dribble had voluntarily ended before the second dribble began."],
                 confidence=0.82,
             )
-        if any(term in question for term in ["carry", "palms the ball", "hand under the ball", "continues to dribble"]):
+        if any(term in question for term in ["carry", "carries", "carrying", "palms the ball", "hand under the ball", "hand underneath", "lower half of the ball", "pause its motion", "continuation dribble", "continues to dribble"]):
             return _supported_response(
                 ruling="Illegal",
                 call="Carrying violation",
@@ -389,6 +407,31 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
                 ),
                 assumptions=["The hand went under the ball enough to carry or pause the dribble."],
                 confidence=0.78,
+            )
+
+    leaving_court = _first_relevant_rule(retrieved, lambda r: (
+        r.chunk.rule_number == "3"
+        or (
+            r.chunk.rule_number == "10"
+            and (r.chunk.section or "").upper() in {"XIV", "XV"}
+        )
+    ))
+    if leaving_court is not None:
+        if (
+            any(term in question for term in ["steps out of bounds", "stepped out of bounds", "leaves the playing court", "leaves the playing area", "runs around", "bypass"])
+            and any(term in question for term in ["screen", "screener", "sideline", "baseline", "obstacle", "gain an advantage", "contest"])
+        ):
+            return _supported_response(
+                ruling="Illegal",
+                call="Leaving the playing court violation",
+                rule=leaving_court,
+                explanation=(
+                    "The described player voluntarily leaves the playing court to get around a screen or obstacle and "
+                    "return with an advantage. The retrieved rules treat leaving and re-entering the playing court while "
+                    "play continues as restricted conduct, with Rule 10's out-of-bounds provisions applying when the player leaves to gain an advantage."
+                ),
+                assumptions=["The player intentionally left the court during live play and did not leave because of injury, a throw-in, momentum, or another unusual circumstance."],
+                confidence=0.7,
             )
 
     out_of_bounds = _first_relevant_rule(retrieved, lambda r: (
