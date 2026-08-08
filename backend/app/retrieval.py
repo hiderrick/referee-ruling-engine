@@ -21,6 +21,63 @@ STOP_WORDS = {
     "which", "while", "with", "would", "legal", "illegal",
 }
 
+VECTOR_WEIGHT = 0.50
+KEYWORD_WEIGHT = 0.40
+
+DOMAIN_TERMS = {
+    "traveling": [
+        "travel", "traveling", "gather", "gathers", "gathered", "pick up", "picks up", "picked up",
+        "scoop up", "scoops up", "scooped up", "collects the ball", "secures the ball", "ends his dribble",
+        "ends her dribble", "ends their dribble", "hop", "hops", "stride", "strides", "pivot foot",
+        "start a dribble", "starts a dribble", "starting a dribble", "step without dribbling",
+        "without dribbling", "before dribbling", "has not yet dribbled", "layup", "lays it in",
+    ],
+    "double_dribble": [
+        "double dribble", "dribbles again", "starts dribbling again", "second dribble", "carry",
+        "carries", "carrying", "palms the ball", "hand under the ball", "hand underneath",
+        "lower half of the ball", "pause its motion", "continuation dribble",
+    ],
+    "out_of_bounds": ["out of bounds", "out-of-bounds", "steps out", "stepped out", "sideline", "baseline"],
+    "leaves_court": [
+        "leave the playing court", "leaves the playing court", "leaves the playing area",
+        "steps out of bounds", "stepped out of bounds", "runs around", "bypass the screener",
+        "bypass a screener",
+    ],
+    "three_seconds": ["three seconds", "three-second", "3 seconds", "3-second", "lane", "paint"],
+    "backcourt_clock": ["8 seconds", "eight seconds", "10 seconds", "ten seconds", "advance", "backcourt"],
+    "shot_clock": [
+        "shot clock", "24 seconds", "twenty four seconds", "twenty-four seconds", "hits the rim", "hit the rim",
+    ],
+    "free_throw": ["free throw", "free-throw", "foul shot", "lane violation", "disconcert"],
+    "basket_interference": ["rim", "cylinder", "basket interference", "goaltend", "goaltending", "on the basket"],
+    "foul_contact": [
+        "foul", "contact", "wrist", "hand", "shooter", "incidental", "rhythm", "balance", "push",
+        "hold", "charge", "block", "screen", "legal guarding",
+    ],
+    "kicked_ball": ["kick", "kicked", "foot", "leg"],
+}
+
+DOMAIN_BOOSTS = {
+    "traveling": 0.90,
+    "double_dribble": 1.10,
+    "out_of_bounds_rule_10": 0.80,
+    "out_of_bounds_rule_8": 0.35,
+    "leaves_court_rule_3": 0.90,
+    "leaves_court_rule_10": 0.90,
+    "three_seconds": 0.85,
+    "backcourt_clock": 0.85,
+    "shot_clock": 0.85,
+    "free_throw": 0.85,
+    "basket_interference": 0.90,
+    "challenge": 0.90,
+    "foul_contact": 0.85,
+    "kicked_ball": 0.80,
+}
+
+
+def _has_domain_term(question: str, category: str) -> bool:
+    return any(term in question for term in DOMAIN_TERMS[category])
+
 
 def _tokens(text: str) -> set[str]:
     return {
@@ -44,64 +101,64 @@ def _domain_boost(question: str, row: dict[str, Any]) -> float:
     text = str(row.get("rule_text") or "").lower()
 
     boost = 0.0
-    if any(term in q for term in ["travel", "traveling", "gather", "pivot foot", "start a dribble", "starts a dribble", "starting a dribble", "step without dribbling", "without dribbling", "before dribbling", "has not yet dribbled"]):
+    if _has_domain_term(q, "traveling"):
         if rule == "10" and section == "XIII":
-            boost += 0.9
-    if any(term in q for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble", "carry", "carries", "carrying", "palms the ball", "hand under the ball", "hand underneath", "lower half of the ball", "pause its motion", "continuation dribble"]):
+            boost += DOMAIN_BOOSTS["traveling"]
+    if _has_domain_term(q, "double_dribble"):
         if rule == "10" and section == "II":
-            boost += 1.1
-    if any(term in q for term in ["out of bounds", "out-of-bounds", "steps out", "stepped out", "sideline", "baseline"]):
+            boost += DOMAIN_BOOSTS["double_dribble"]
+    if _has_domain_term(q, "out_of_bounds"):
         if rule == "10" and section in {"I", "XIV", "XV"}:
-            boost += 0.8
+            boost += DOMAIN_BOOSTS["out_of_bounds_rule_10"]
         if rule == "8":
-            boost += 0.35
-    if any(term in q for term in ["leave the playing court", "leaves the playing court", "leaves the playing area", "steps out of bounds", "stepped out of bounds", "runs around", "bypass the screener", "bypass a screener"]):
+            boost += DOMAIN_BOOSTS["out_of_bounds_rule_8"]
+    if _has_domain_term(q, "leaves_court"):
         if rule == "3":
-            boost += 0.9
+            boost += DOMAIN_BOOSTS["leaves_court_rule_3"]
         if rule == "10" and section in {"XIV", "XV"}:
-            boost += 0.9
-    if any(term in q for term in ["three seconds", "three-second", "3 seconds", "3-second", "lane", "paint"]):
+            boost += DOMAIN_BOOSTS["leaves_court_rule_10"]
+    if _has_domain_term(q, "three_seconds"):
         if rule == "10" and section in {"VI", "VII"}:
-            boost += 0.85
-    if any(term in q for term in ["8 seconds", "eight seconds", "10 seconds", "ten seconds", "advance", "backcourt"]):
+            boost += DOMAIN_BOOSTS["three_seconds"]
+    if _has_domain_term(q, "backcourt_clock"):
         if rule == "10" and section in {"VIII", "IX"}:
-            boost += 0.85
-    if any(term in q for term in ["shot clock", "24 seconds", "twenty four seconds", "twenty-four seconds", "hits the rim", "hit the rim"]):
+            boost += DOMAIN_BOOSTS["backcourt_clock"]
+    if _has_domain_term(q, "shot_clock"):
         if rule == "7":
-            boost += 0.85
-    if any(term in q for term in ["free throw", "free-throw", "foul shot", "lane violation", "disconcert"]):
+            boost += DOMAIN_BOOSTS["shot_clock"]
+    if _has_domain_term(q, "free_throw"):
         if rule == "9":
-            boost += 0.85
-    if any(term in q for term in ["rim", "cylinder", "basket interference", "goaltend", "goaltending", "on the basket"]):
+            boost += DOMAIN_BOOSTS["free_throw"]
+    if _has_domain_term(q, "basket_interference"):
         if rule == "11":
-            boost += 0.9
+            boost += DOMAIN_BOOSTS["basket_interference"]
     if "challenge" in q:
         if rule == "14":
-            boost += 0.9
-    if any(term in q for term in ["foul", "contact", "wrist", "hand", "shooter", "incidental", "rhythm", "balance", "push", "hold", "charge", "block", "screen", "legal guarding"]):
+            boost += DOMAIN_BOOSTS["challenge"]
+    if _has_domain_term(q, "foul_contact"):
         if rule == "12":
-            boost += 0.85
-    if any(term in q for term in ["kick", "kicked", "foot", "leg"]):
+            boost += DOMAIN_BOOSTS["foul_contact"]
+    if _has_domain_term(q, "kicked_ball"):
         if rule == "10" and (section == "IV" or "kick" in text or "strike the ball" in subsection):
-            boost += 0.8
+            boost += DOMAIN_BOOSTS["kicked_ball"]
     return boost
 
 
 def _domain_query_flags(question: str) -> dict[str, bool]:
     q = question.lower()
     return {
-        "q_traveling": any(term in q for term in ["travel", "traveling", "gather", "pivot foot", "start a dribble", "starts a dribble", "starting a dribble", "step without dribbling", "without dribbling", "before dribbling", "has not yet dribbled"]),
-        "q_double_dribble": any(term in q for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble", "carry", "carries", "carrying", "palms the ball", "hand under the ball", "hand underneath", "lower half of the ball", "pause its motion", "continuation dribble"]),
-        "q_out_of_bounds": any(term in q for term in ["out of bounds", "out-of-bounds", "steps out", "stepped out", "sideline", "baseline"]),
-        "q_leaves_court": any(term in q for term in ["leave the playing court", "leaves the playing court", "leaves the playing area", "steps out of bounds", "stepped out of bounds", "runs around", "bypass the screener", "bypass a screener"]),
-        "q_three_seconds": any(term in q for term in ["three seconds", "three-second", "3 seconds", "3-second", "lane", "paint"]),
-        "q_backcourt_clock": any(term in q for term in ["8 seconds", "eight seconds", "10 seconds", "ten seconds", "advance", "backcourt"]),
-        "q_shot_clock": any(term in q for term in ["shot clock", "24 seconds", "twenty four seconds", "twenty-four seconds", "hits the rim", "hit the rim"]),
-        "q_free_throw": any(term in q for term in ["free throw", "free-throw", "foul shot", "lane violation", "disconcert"]),
-        "q_basket_interference": any(term in q for term in ["rim", "cylinder", "basket interference", "goaltend", "goaltending", "on the basket"]),
+        "q_traveling": _has_domain_term(q, "traveling"),
+        "q_double_dribble": _has_domain_term(q, "double_dribble"),
+        "q_out_of_bounds": _has_domain_term(q, "out_of_bounds"),
+        "q_leaves_court": _has_domain_term(q, "leaves_court"),
+        "q_three_seconds": _has_domain_term(q, "three_seconds"),
+        "q_backcourt_clock": _has_domain_term(q, "backcourt_clock"),
+        "q_shot_clock": _has_domain_term(q, "shot_clock"),
+        "q_free_throw": _has_domain_term(q, "free_throw"),
+        "q_basket_interference": _has_domain_term(q, "basket_interference"),
         "q_challenge": "challenge" in q,
-        "q_foul_contact": any(term in q for term in ["foul", "contact", "wrist", "hand", "shooter", "incidental", "rhythm", "balance", "push", "hold", "charge", "block", "screen", "legal guarding"]),
-        "q_kicked_ball": any(term in q for term in ["kick", "kicked", "foot", "leg"]),
+        "q_foul_contact": _has_domain_term(q, "foul_contact"),
+        "q_kicked_ball": _has_domain_term(q, "kicked_ball"),
     }
 
 
@@ -215,7 +272,7 @@ class LocalRuleStore(RuleStore):
                 row_vec = []
             vector_score = max(cosine_similarity(query_vec, row_vec), 0.0)
             domain_boost = _domain_boost(question, row)
-            score = (0.50 * vector_score) + (0.40 * min(keyword_score, 1.0)) + domain_boost
+            score = (VECTOR_WEIGHT * vector_score) + (KEYWORD_WEIGHT * min(keyword_score, 1.0)) + domain_boost
             if score > 0:
                 scored.append(
                     RetrievedRule(
@@ -278,7 +335,8 @@ class PostgresRuleStore(RuleStore):
                         SELECT
                             rc.*,
                             (1 - (rc.embedding <=> q.embedding))::float AS vector_score,
-                            0.0::float AS keyword_score
+                            0.0::float AS keyword_score,
+                            0.0::float AS domain_boost
                         FROM rule_chunks rc, q
                         WHERE rc.embedding IS NOT NULL
                         ORDER BY rc.embedding <=> q.embedding
@@ -288,7 +346,8 @@ class PostgresRuleStore(RuleStore):
                         SELECT
                             rc.*,
                             0.0::float AS vector_score,
-                            ts_rank_cd(rc.fts, q.tsq)::float AS keyword_score
+                            ts_rank_cd(rc.fts, q.tsq)::float AS keyword_score,
+                            0.0::float AS domain_boost
                         FROM rule_chunks rc, q
                         WHERE rc.fts @@ q.tsq
                         ORDER BY ts_rank_cd(rc.fts, q.tsq) DESC
@@ -298,31 +357,33 @@ class PostgresRuleStore(RuleStore):
                         SELECT
                             rc.*,
                             0.0::float AS vector_score,
-                            CASE
-                                WHEN %(q_traveling)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'XIII' THEN 0.95
-                                WHEN %(q_double_dribble)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'II' THEN 1.15
-                                WHEN %(q_out_of_bounds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('I', 'XIV', 'XV') THEN 0.95
-                                WHEN %(q_leaves_court)s AND rc.rule_number = '3' THEN 0.95
-                                WHEN %(q_leaves_court)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('XIV', 'XV') THEN 0.95
-                                WHEN %(q_three_seconds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VI', 'VII') THEN 0.95
-                                WHEN %(q_backcourt_clock)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VIII', 'IX') THEN 0.95
-                                WHEN %(q_shot_clock)s AND rc.rule_number = '7' THEN 0.95
-                                WHEN %(q_free_throw)s AND rc.rule_number = '9' THEN 0.95
-                                WHEN %(q_basket_interference)s AND rc.rule_number = '11' THEN 0.95
-                                WHEN %(q_challenge)s AND rc.rule_number = '14' THEN 0.95
-                                WHEN %(q_foul_contact)s AND rc.rule_number = '12' THEN 0.95
-                                WHEN %(q_kicked_ball)s AND rc.rule_number = '10' AND (
+                            0.0::float AS keyword_score,
+                            (
+                                CASE WHEN %(q_traveling)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'XIII' THEN %(boost_traveling)s ELSE 0.0 END
+                                + CASE WHEN %(q_double_dribble)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'II' THEN %(boost_double_dribble)s ELSE 0.0 END
+                                + CASE WHEN %(q_out_of_bounds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('I', 'XIV', 'XV') THEN %(boost_out_of_bounds_rule_10)s ELSE 0.0 END
+                                + CASE WHEN %(q_out_of_bounds)s AND rc.rule_number = '8' THEN %(boost_out_of_bounds_rule_8)s ELSE 0.0 END
+                                + CASE WHEN %(q_leaves_court)s AND rc.rule_number = '3' THEN %(boost_leaves_court_rule_3)s ELSE 0.0 END
+                                + CASE WHEN %(q_leaves_court)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('XIV', 'XV') THEN %(boost_leaves_court_rule_10)s ELSE 0.0 END
+                                + CASE WHEN %(q_three_seconds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VI', 'VII') THEN %(boost_three_seconds)s ELSE 0.0 END
+                                + CASE WHEN %(q_backcourt_clock)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VIII', 'IX') THEN %(boost_backcourt_clock)s ELSE 0.0 END
+                                + CASE WHEN %(q_shot_clock)s AND rc.rule_number = '7' THEN %(boost_shot_clock)s ELSE 0.0 END
+                                + CASE WHEN %(q_free_throw)s AND rc.rule_number = '9' THEN %(boost_free_throw)s ELSE 0.0 END
+                                + CASE WHEN %(q_basket_interference)s AND rc.rule_number = '11' THEN %(boost_basket_interference)s ELSE 0.0 END
+                                + CASE WHEN %(q_challenge)s AND rc.rule_number = '14' THEN %(boost_challenge)s ELSE 0.0 END
+                                + CASE WHEN %(q_foul_contact)s AND rc.rule_number = '12' THEN %(boost_foul_contact)s ELSE 0.0 END
+                                + CASE WHEN %(q_kicked_ball)s AND rc.rule_number = '10' AND (
                                     upper(coalesce(rc.section, '')) = 'IV'
                                     OR lower(coalesce(rc.rule_text, '')) LIKE '%%kick%%'
                                     OR lower(coalesce(rc.subsection, '')) LIKE '%%strike the ball%%'
-                                ) THEN 0.95
-                                ELSE 0.0
-                            END AS keyword_score
+                                ) THEN %(boost_kicked_ball)s ELSE 0.0 END
+                            ) AS domain_boost
                         FROM rule_chunks rc
                         WHERE
                             (%(q_traveling)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'XIII')
                             OR (%(q_double_dribble)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) = 'II')
                             OR (%(q_out_of_bounds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('I', 'XIV', 'XV'))
+                            OR (%(q_out_of_bounds)s AND rc.rule_number = '8')
                             OR (%(q_leaves_court)s AND rc.rule_number = '3')
                             OR (%(q_leaves_court)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('XIV', 'XV'))
                             OR (%(q_three_seconds)s AND rc.rule_number = '10' AND upper(coalesce(rc.section, '')) IN ('VI', 'VII'))
@@ -351,7 +412,8 @@ class PostgresRuleStore(RuleStore):
                         breadcrumb, keywords,
                         max(vector_score) AS vector_score,
                         max(keyword_score) AS keyword_score,
-                        ((0.65 * max(vector_score)) + (0.35 * LEAST(max(keyword_score), 1.0))) AS score
+                        max(domain_boost) AS domain_boost,
+                        ((%(vector_weight)s * max(vector_score)) + (%(keyword_weight)s * LEAST(max(keyword_score), 1.0)) + max(domain_boost)) AS score
                     FROM combined
                     GROUP BY
                         chunk_id, document_type, season, rule_number, rule_title,
@@ -365,6 +427,9 @@ class PostgresRuleStore(RuleStore):
                         "question": question,
                         "candidate_limit": max(limit * 4, 20),
                         "limit": limit,
+                        "vector_weight": VECTOR_WEIGHT,
+                        "keyword_weight": KEYWORD_WEIGHT,
+                        **{f"boost_{name}": value for name, value in DOMAIN_BOOSTS.items()},
                         **_domain_query_flags(question),
                     },
                 )

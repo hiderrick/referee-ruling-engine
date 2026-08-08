@@ -11,7 +11,7 @@ from unittest.mock import patch
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
-from app.retrieval import LocalRuleStore, get_store  # noqa: E402
+from app.retrieval import DOMAIN_BOOSTS, LocalRuleStore, _domain_boost, _domain_query_flags, get_store  # noqa: E402
 from app.ruling import generate_ruling  # noqa: E402
 from app.schemas import PlayFacts, RetrievedRule, RulingEvaluation  # noqa: E402
 from ingest.chunker import refine_chunks  # noqa: E402
@@ -245,6 +245,70 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.rule_number, "Rule 10")
         self.assertEqual(response.section, "Section XIII")
 
+    def test_llm_insufficient_is_not_replaced_by_full_deterministic_fallback(self):
+        retrieved = self.store.retrieve("A player gathers the ball and takes two steps before shooting.", limit=5)
+
+        class _FakeMessage:
+            def __init__(self, parsed):
+                self.parsed = parsed
+
+        class _FakeChoice:
+            def __init__(self, parsed):
+                self.message = _FakeMessage(parsed)
+
+        class _FakeResponse:
+            def __init__(self, parsed):
+                self.choices = [_FakeChoice(parsed)]
+
+        class _FakeCompletions:
+            def parse(self, **kwargs):
+                if kwargs["response_format"] is PlayFacts:
+                    return _FakeResponse(
+                        PlayFacts(
+                            action="shooting after gather",
+                            actor="offensive player",
+                            timing="after two steps",
+                            location=None,
+                            possession_control="player control",
+                            contact_type=None,
+                            exceptions=[],
+                        )
+                    )
+                return _FakeResponse(
+                    RulingEvaluation(
+                        ruling="Insufficient information",
+                        call=None,
+                        explanation="The retrieved evidence does not support a final ruling.",
+                        rule_number=None,
+                        section=None,
+                        penalty=None,
+                        assumptions=[],
+                        missing_information=["The release timing is unclear."],
+                        confidence=0.35,
+                        cited_source_urls=[],
+                    )
+                )
+
+        class _FakeOpenAI:
+            def __init__(self, api_key):
+                self.beta = types.SimpleNamespace(
+                    chat=types.SimpleNamespace(completions=_FakeCompletions())
+                )
+
+        fake_openai_module = types.SimpleNamespace(OpenAI=_FakeOpenAI)
+        with patch.dict(
+            os.environ,
+            {"OPENAI_API_KEY": "test-key", "ENABLE_LLM_RULINGS": "true"},
+            clear=False,
+        ), patch.dict(sys.modules, {"openai": fake_openai_module}):
+            response = generate_ruling(
+                "A player gathers the ball and takes two steps before shooting.",
+                retrieved,
+            )
+
+        self.assertEqual(response.ruling, "Insufficient information")
+        self.assertEqual(response.missing_information, ["The release timing is unclear."])
+
     def test_ambiguous_question_prefers_insufficient_information(self):
         response = self._ruling("Was that legal?")
         self.assertEqual(response.ruling, "Insufficient information")
@@ -257,6 +321,24 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.rule_number, "Rule 10")
         self.assertEqual(response.section, "Section XIII")
         self.assertTrue(response.citations)
+
+    def test_traveling_paraphrases_retrieve_and_rule_as_legal_two_steps(self):
+        prompts = [
+            "The ball-handler picks up his dribble, hops once, then hops again and releases a jump shot.",
+            "A player scoops up the ball off the floor, takes a step with each foot, and lets go a shot attempt.",
+            "A player picks up the ball and takes a pair of strides before laying it in. Is this legal?",
+        ]
+        for prompt in prompts:
+            with self.subTest(prompt=prompt):
+                retrieved = self.store.retrieve(prompt, limit=5)
+                self.assertEqual(retrieved[0].chunk.rule_number, "10")
+                self.assertEqual(retrieved[0].chunk.section, "XIII")
+                response = generate_ruling(prompt, retrieved)
+                self.assertEqual(response.ruling, "Legal")
+                self.assertEqual(response.call, "Legal gather and two-step move")
+                self.assertEqual(response.rule_number, "Rule 10")
+                self.assertEqual(response.section, "Section XIII")
+                self.assertTrue(response.citations)
 
     def test_legal_one_step_before_starting_dribble(self):
         response = self._ruling("A player takes one step without dribbling but dribbles and then takes another step. Is this legal?")
@@ -509,6 +591,24 @@ class TestBackendMVP(unittest.TestCase):
         self.assertIsNotNone(by_chunk)
         self.assertIsNotNone(by_rule)
         self.assertEqual(by_rule.rule_number, "10")
+
+    def test_domain_flags_and_boosts_cover_traveling_paraphrases(self):
+        flags = _domain_query_flags(
+            "The ball-handler picks up his dribble, hops once, then hops again and releases a jump shot."
+        )
+        self.assertTrue(flags["q_traveling"])
+        boost = _domain_boost(
+            "A player scoops up the ball and takes a pair of strides.",
+            {"rule_number": "10", "section": "XIII", "subsection": "", "rule_text": ""},
+        )
+        self.assertEqual(boost, DOMAIN_BOOSTS["traveling"])
+
+    def test_out_of_bounds_rule_8_boost_matches_shared_constants(self):
+        boost = _domain_boost(
+            "A player steps out of bounds on the sideline.",
+            {"rule_number": "8", "section": None, "subsection": "", "rule_text": ""},
+        )
+        self.assertEqual(boost, DOMAIN_BOOSTS["out_of_bounds_rule_8"])
 
     def test_database_url_selects_postgres_and_requires_openai(self):
         get_store.cache_clear()

@@ -15,6 +15,7 @@ export interface Ruling {
   ruling: RulingVerdict;
   call: string | null;
   explanation: string;
+  review_reason: string | null;
   rule_number: string | null;
   section: string | null;
   penalty: string | null;

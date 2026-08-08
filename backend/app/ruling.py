@@ -19,6 +19,7 @@ def generate_ruling(question: str, retrieved: list[RetrievedRule]) -> RulingResp
             ruling="Insufficient information",
             call=None,
             explanation="I could not match the play description to enough official NBA rule text to make a supported ruling.",
+            review_reason="retrieval_score_below_threshold",
             rule_number=None,
             section=None,
             penalty=None,
@@ -176,6 +177,7 @@ def _validate_generated(data: dict[str, Any], retrieved: list[RetrievedRule]) ->
     if ruling != "Insufficient information" and not citations:
         ruling = "Insufficient information"
         data["call"] = None
+        data["review_reason"] = "missing_valid_citation"
         data["missing_information"] = list(data.get("missing_information") or []) + [
             "The generated answer did not include a citation from the retrieved rule text."
         ]
@@ -184,6 +186,7 @@ def _validate_generated(data: dict[str, Any], retrieved: list[RetrievedRule]) ->
     if ruling != "Insufficient information" and missing_information:
         ruling = "Insufficient information"
         data["call"] = None
+        data["review_reason"] = "generated_missing_information"
         data["explanation"] = (
             "The generated answer identified missing facts needed for a final ruling, so it cannot support a legal "
             "or illegal call."
@@ -193,6 +196,7 @@ def _validate_generated(data: dict[str, Any], retrieved: list[RetrievedRule]) ->
         ruling=ruling,  # type: ignore[arg-type]
         call=data.get("call") if ruling != "Insufficient information" else data.get("call"),
         explanation=str(data.get("explanation") or "The retrieved rules do not support a more specific ruling."),
+        review_reason=data.get("review_reason") if ruling == "Insufficient information" else None,
         rule_number=rule_number,
         section=_normalise_section(section),
         penalty=data.get("penalty"),
@@ -211,9 +215,11 @@ def _apply_deterministic_guardrail(
     deterministic = _deterministic_mvp_ruling(question.lower(), retrieved)
     if deterministic is None:
         return generated
-    if generated.ruling == "Insufficient information":
-        return deterministic
-    if generated.ruling == "Illegal" and deterministic.ruling == "Legal":
+    if (
+        generated.ruling == "Illegal"
+        and deterministic.ruling == "Legal"
+        and deterministic.confidence >= 0.75
+    ):
         return deterministic
     return generated
 
@@ -240,8 +246,18 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
     ))
     if traveling is not None:
         steps = _step_count(question)
-        mentions_gather = any(term in question for term in ["gather", "gathers", "gathered", "ends his dribble", "ends her dribble"])
-        mentions_shot_or_pass = any(term in question for term in ["shoot", "shot", "layup", "pass", "passes"])
+        mentions_gather = any(
+            term in question
+            for term in [
+                "gather", "gathers", "gathered", "picks up", "picked up", "scoops up", "scooped up",
+                "collects the ball", "secures the ball", "ends his dribble", "ends her dribble",
+                "ends their dribble",
+            ]
+        )
+        mentions_shot_or_pass = any(
+            term in question
+            for term in ["shoot", "shot", "jump shot", "layup", "laying it in", "lays it in", "release", "releases", "lets go", "pass", "passes"]
+        )
         standing_pivot = (
             any(term in question for term in ["standing still", "stationary", "catches the ball", "receives the ball"])
             and "pivot" in question
@@ -887,6 +903,7 @@ def _insufficient_from_retrieval(retrieved: list[RetrievedRule]) -> RulingRespon
         missing_information=[
             "The retrieved rule text is relevant, but the play facts are not specific enough for a supported legal/illegal ruling."
         ],
+        review_reason="deterministic_fallback_no_match",
         confidence=round(min(retrieved[0].score, 0.55), 2),
         citations=[_citation(r) for r in retrieved[:3] if r.chunk.source_url],
     )
@@ -903,18 +920,29 @@ def _first_relevant_rule(
 
 
 def _step_count(question: str) -> int | None:
+    if re.search(r"\bhops?\s+once\b.*\bhops?\s+again\b", question):
+        return 2
+    if re.search(r"\b(?:takes\s+)?a\s+step\b.*\b(?:with|on)\s+each\s+foot\b", question):
+        return 2
+    if re.search(r"\b(?:pair|couple)\s+of\s+(?:steps?|strides?|hops?)\b", question):
+        return 2
     word_numbers = {
+        "a": 1,
         "one": 1,
+        "once": 1,
+        "pair": 2,
+        "couple": 2,
         "two": 2,
+        "twice": 2,
         "three": 3,
         "four": 4,
         "five": 5,
     }
-    m = re.search(r"\b([1-5])\s+steps?\b", question)
+    m = re.search(r"\b([1-5])\s+(?:steps?|strides?|hops?)\b", question)
     if m:
         return int(m.group(1))
     for word, value in word_numbers.items():
-        if re.search(rf"\b{word}\s+steps?\b", question):
+        if re.search(rf"\b{word}\s+(?:steps?|strides?|hops?)\b", question):
             return value
     return None
 
