@@ -21,6 +21,7 @@ class RulingResponse(BaseModel):
     ruling: RulingVerdict
     call: str | None
     explanation: str
+    review_reason: str | None = None
     rule_number: str | None
     section: str | None
     penalty: str | None

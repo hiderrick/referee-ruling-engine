@@ -13,6 +13,7 @@ const ILLEGAL = {
   call: "Traveling violation",
   explanation:
     "Once a player gathers the ball they get two steps. A third step before releasing the ball is a travel.",
+  review_reason: null,
   rule_number: "Rule 10",
   section: "Section XIII — Traveling",
   penalty: "Loss of possession; ball awarded to the opposing team.",
@@ -28,6 +29,7 @@ const INSUFFICIENT = {
   call: null,
   explanation:
     "Whether this is a charge or block depends on the defender's position and timing.",
+  review_reason: "deterministic_fallback_no_match",
   rule_number: null,
   section: null,
   penalty: null,
