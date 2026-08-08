@@ -128,6 +128,22 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.section, "Section II")
         self.assertTrue(response.citations)
 
+    def test_second_dribble_after_deflection_is_legal(self):
+        response = self._ruling("A player stops dribbling, an opponent touched the ball, and then the player dribbles again. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal second dribble after loss of control")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section II")
+        self.assertTrue(response.citations)
+
+    def test_carry_is_violation(self):
+        response = self._ruling("A player puts his hand under the ball, carries it, then continues to dribble. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Carrying violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section II")
+        self.assertTrue(response.citations)
+
     def test_basket_interference_rim_touch_is_violation(self):
         response = self._ruling("A defender touches the rim while the ball is on it. Is that legal?")
         self.assertEqual(response.ruling, "Illegal")
@@ -143,6 +159,12 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.rule_number, "Rule 10")
         self.assertTrue(response.citations)
 
+    def test_inbounds_save_before_landing_out_is_legal(self):
+        response = self._ruling("A player jumps from inbounds and saves the ball before landing out of bounds. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal save from inbounds")
+        self.assertTrue(response.citations)
+
     def test_offensive_three_seconds_is_violation(self):
         response = self._ruling("An offensive player stays in the lane for five seconds. Is that legal?")
         self.assertEqual(response.ruling, "Illegal")
@@ -151,12 +173,107 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.section, "Section VI")
         self.assertTrue(response.citations)
 
+    def test_two_seconds_in_lane_is_legal(self):
+        response = self._ruling("An offensive player stays in the lane for two seconds. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "No offensive three-second violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section VI")
+        self.assertTrue(response.citations)
+
+    def test_defender_actively_guarding_in_paint_is_legal(self):
+        response = self._ruling("A defensive player is in the paint while actively guarding an opponent within arm's length. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "No defensive three-second violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section VII")
+        self.assertTrue(response.citations)
+
     def test_ten_seconds_in_backcourt_is_violation(self):
         response = self._ruling("A team takes 10 seconds to advance the ball from the backcourt. Is that legal?")
         self.assertEqual(response.ruling, "Illegal")
         self.assertEqual(response.call, "Eight-second backcourt violation")
         self.assertEqual(response.rule_number, "Rule 10")
         self.assertEqual(response.section, "Section VIII")
+        self.assertTrue(response.citations)
+
+    def test_eight_seconds_to_advance_is_legal(self):
+        response = self._ruling("A team takes 8 seconds to advance the ball from the backcourt. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "No eight-second violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section VIII")
+        self.assertTrue(response.citations)
+
+    def test_backcourt_after_defensive_tip_is_legal(self):
+        response = self._ruling("A defender tipped the ball into the backcourt and the offense is first to touch it. Is that a backcourt violation?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "No backcourt violation")
+        self.assertEqual(response.rule_number, "Rule 10")
+        self.assertEqual(response.section, "Section IX")
+        self.assertTrue(response.citations)
+
+    def test_legal_block_before_downward_flight(self):
+        response = self._ruling("A defender blocks a shot on its upward flight before it hits the backboard and outside the cylinder. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal block")
+        self.assertEqual(response.rule_number, "Rule 11")
+        self.assertTrue(response.citations)
+
+    def test_shot_clock_attempt_before_expiration_is_legal(self):
+        response = self._ruling("The shot leaves before the shot clock expires and hits the rim. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal field goal attempt before shot-clock expiration")
+        self.assertEqual(response.rule_number, "Rule 7")
+        self.assertTrue(response.citations)
+
+    def test_shot_clock_expired_before_release_is_violation(self):
+        response = self._ruling("The shot clock hits zero and the shot is released after it expires. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Shot-clock violation")
+        self.assertEqual(response.rule_number, "Rule 7")
+        self.assertTrue(response.citations)
+
+    def test_free_throw_within_ten_seconds_is_legal(self):
+        response = self._ruling("A free throw shooter releases the ball after 8 seconds. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal free throw timing")
+        self.assertEqual(response.rule_number, "Rule 9")
+        self.assertTrue(response.citations)
+
+    def test_free_throw_after_ten_seconds_is_violation(self):
+        response = self._ruling("A free throw shooter holds the ball for 11 seconds before shooting. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Free throw timing violation")
+        self.assertEqual(response.rule_number, "Rule 9")
+        self.assertTrue(response.citations)
+
+    def test_incidental_contact_is_legal(self):
+        response = self._ruling("A defender makes slight incidental contact with the shooter's hand and it does not affect rhythm. Is that a foul?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Incidental contact")
+        self.assertEqual(response.rule_number, "Rule 12")
+        self.assertTrue(response.citations)
+
+    def test_hand_on_ball_contact_is_legal(self):
+        response = self._ruling("A defender hits the offensive player's hand while the hand is on the ball. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal contact with hand on ball")
+        self.assertEqual(response.rule_number, "Rule 12")
+        self.assertTrue(response.citations)
+
+    def test_wrist_contact_affecting_shot_is_foul(self):
+        response = self._ruling("A defender hits the shooter's wrist and affects the shot. Is that legal?")
+        self.assertEqual(response.ruling, "Illegal")
+        self.assertEqual(response.call, "Defensive personal foul")
+        self.assertEqual(response.rule_number, "Rule 12")
+        self.assertTrue(response.citations)
+
+    def test_stationary_screen_with_space_is_legal(self):
+        response = self._ruling("A screener sets a stationary screen and gives the defender a normal step of space. Is that legal?")
+        self.assertEqual(response.ruling, "Legal")
+        self.assertEqual(response.call, "Legal screen")
+        self.assertEqual(response.rule_number, "Rule 12")
         self.assertTrue(response.citations)
 
     def test_foul_call_is_challengeable(self):

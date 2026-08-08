@@ -235,6 +235,18 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
 
     dribble = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "10" and (r.chunk.section or "").upper() == "II")
     if dribble is not None:
+        if any(term in question for term in ["opponent touched", "defender touched", "deflected", "lost control", "fumbled", "shot hit the rim", "shot hits the rim", "hit the backboard"]):
+            return _supported_response(
+                ruling="Legal",
+                call="Legal second dribble after loss of control",
+                rule=dribble,
+                explanation=(
+                    "The retrieved dribble rule allows a second dribble after loss of control caused by a field goal attempt "
+                    "that touches the basket/backboard, an opponent touching the ball, or a qualifying pass or fumble."
+                ),
+                assumptions=["The first dribble ended because of the described loss-of-control event, not voluntarily."],
+                confidence=0.74,
+            )
         if any(term in question for term in ["double dribble", "dribbles again", "starts dribbling again", "second dribble"]):
             return _supported_response(
                 ruling="Illegal",
@@ -247,12 +259,36 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
                 assumptions=["The first dribble had voluntarily ended before the second dribble began."],
                 confidence=0.82,
             )
+        if any(term in question for term in ["carry", "palms the ball", "hand under the ball", "continues to dribble"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Carrying violation",
+                rule=dribble,
+                explanation=(
+                    "The described play has the dribbler putting a hand under the ball, carrying it, or pausing it and "
+                    "then continuing the dribble. The retrieved dribble rule prohibits that action."
+                ),
+                assumptions=["The hand went under the ball enough to carry or pause the dribble."],
+                confidence=0.78,
+            )
 
     out_of_bounds = _first_relevant_rule(retrieved, lambda r: (
         r.chunk.rule_number == "10"
         and (r.chunk.section or "").upper() in {"I", "XIV", "XV"}
     ))
     if out_of_bounds is not None:
+        if any(term in question for term in ["saves the ball", "save the ball", "jumps from inbounds", "before landing out"]):
+            return _supported_response(
+                ruling="Legal",
+                call="Legal save from inbounds",
+                rule=out_of_bounds,
+                explanation=(
+                    "The retrieved out-of-bounds rules make player location depend on court contact. A player who jumps "
+                    "from inbounds and releases the ball before landing out has not yet touched out of bounds."
+                ),
+                assumptions=["The player last touched the floor inbounds and released the ball before touching out of bounds."],
+                confidence=0.7,
+            )
         if any(term in question for term in ["steps out", "stepped out", "out of bounds", "out-of-bounds"]):
             return _supported_response(
                 ruling="Illegal",
@@ -271,6 +307,40 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
         and (r.chunk.section or "").upper() == "VI"
     ))
     if offensive_three_seconds is not None:
+        seconds = _second_count(question)
+        if (
+            seconds is not None
+            and seconds <= 3
+            and any(term in question for term in ["lane", "paint", "key"])
+            and any(term in question for term in ["offensive", "offense", "attacking"])
+        ):
+            return _supported_response(
+                ruling="Legal",
+                call="No offensive three-second violation",
+                rule=offensive_three_seconds,
+                explanation=(
+                    "The retrieved rule prohibits an offensive player from remaining in the lane for more than three "
+                    "seconds. The described count is not more than three seconds."
+                ),
+                assumptions=["The stated time in the lane is accurate and no separate violation occurred."],
+                confidence=0.72,
+            )
+        if (
+            any(term in question for term in ["shooting", "goes up for a shot", "act of shooting", "leaves the lane", "exits the lane"])
+            and any(term in question for term in ["lane", "paint", "key"])
+            and any(term in question for term in ["offensive", "offense", "attacking"])
+        ):
+            return _supported_response(
+                ruling="Legal",
+                call="No offensive three-second violation",
+                rule=offensive_three_seconds,
+                explanation=(
+                    "The retrieved rule allows an offensive player who has been in the lane for less than three seconds "
+                    "to continue a shooting motion at the end of the third second, and no violation occurs when the player exits or is imminently exiting."
+                ),
+                assumptions=["The player began the shooting motion or was exiting before the count became illegal."],
+                confidence=0.68,
+            )
         if (
             any(term in question for term in ["three seconds", "three-second", "3 seconds", "3-second", "five seconds", "5 seconds"])
             and any(term in question for term in ["lane", "paint", "key"])
@@ -296,6 +366,22 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
         if (
             any(term in question for term in ["defensive three", "defender stays", "defender remains", "defensive player"])
             and any(term in question for term in ["lane", "paint", "key"])
+            and any(term in question for term in ["actively guarding", "guarding an opponent", "within arm", "arm's length"])
+        ):
+            return _supported_response(
+                ruling="Legal",
+                call="No defensive three-second violation",
+                rule=defensive_three_seconds,
+                explanation=(
+                    "The retrieved defensive three-second rule requires a defender in the lane to be actively guarding "
+                    "an opponent within three seconds. The described defender is actively guarding."
+                ),
+                assumptions=["The defender was within arm's length and in a guarding position."],
+                confidence=0.74,
+            )
+        if (
+            any(term in question for term in ["defensive three", "defender stays", "defender remains", "defensive player"])
+            and any(term in question for term in ["lane", "paint", "key"])
             and not any(term in question for term in ["actively guarding", "guarding an opponent", "within arm"])
         ):
             return _supported_response(
@@ -316,6 +402,18 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
     ))
     if eight_seconds is not None:
         seconds = _second_count(question)
+        if seconds is not None and seconds <= 8 and any(term in question for term in ["advance", "backcourt", "frontcourt"]):
+            return _supported_response(
+                ruling="Legal",
+                call="No eight-second violation",
+                rule=eight_seconds,
+                explanation=(
+                    "The retrieved rule prohibits continuous possession in the backcourt for more than eight consecutive "
+                    "seconds. The described team advanced within eight seconds."
+                ),
+                assumptions=["The team had continuous possession and the stated count is accurate."],
+                confidence=0.74,
+            )
         if seconds is not None and seconds > 8 and any(term in question for term in ["advance", "backcourt", "frontcourt"]):
             return _supported_response(
                 ruling="Illegal",
@@ -334,6 +432,18 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
         and (r.chunk.section or "").upper() == "IX"
     ))
     if ball_in_backcourt is not None:
+        if any(term in question for term in ["defender tipped", "defense tipped", "opponent tipped", "during a rebound", "jump ball", "shot attempt"]):
+            return _supported_response(
+                ruling="Legal",
+                call="No backcourt violation",
+                rule=ball_in_backcourt,
+                explanation=(
+                    "The retrieved backcourt rule applies when a team in control causes the ball to go from frontcourt "
+                    "to backcourt and is first to touch it. It does not apply when the ball is tipped away by an opponent, on a try for goal, jump ball, or similar no-control situation."
+                ),
+                assumptions=["The offensive team did not cause the ball into the backcourt while in team control."],
+                confidence=0.72,
+            )
         if any(term in question for term in ["backcourt violation", "frontcourt to backcourt", "over and back", "first to touch"]):
             return _supported_response(
                 ruling="Illegal",
@@ -349,6 +459,21 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
 
     basket_interference = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "11")
     if basket_interference is not None:
+        if any(term in question for term in ["blocks", "block", "swats", "touches the shot"]) and any(
+            term in question for term in ["upward flight", "going up", "before it hits the backboard", "before reaching the rim", "outside the cylinder"]
+        ):
+            return _supported_response(
+                ruling="Legal",
+                call="Legal block",
+                rule=basket_interference,
+                explanation=(
+                    "The retrieved basket-interference/goaltending rule prohibits touching the ball under specific conditions "
+                    "such as within the cylinder, after certain backboard contact, or on downward flight with a chance to score. "
+                    "The described block occurs before those prohibited conditions."
+                ),
+                assumptions=["The ball was not in the cylinder, not on downward flight with a chance to score, and had not already hit the backboard in a prohibited way."],
+                confidence=0.68,
+            )
         if any(term in question for term in ["touches the rim", "touches rim", "grabs the rim", "pulls the rim"]) and any(
             term in question for term in ["ball is on", "ball on", "on the basket", "within the basket", "on it"]
         ):
@@ -374,6 +499,158 @@ def _deterministic_mvp_ruling(question: str, retrieved: list[RetrievedRule]) -> 
                 ),
                 assumptions=["The shot or ball location met the rule's goaltending/basket-interference conditions."],
                 confidence=0.68,
+            )
+
+    shot_clock = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "7")
+    if shot_clock is not None:
+        if any(term in question for term in ["shot clock", "24 seconds", "twenty four seconds", "twenty-four seconds"]):
+            if any(term in question for term in ["leaves before", "released before", "left before", "before the shot clock expires"]) and any(
+                term in question for term in ["hits the rim", "hit the rim", "touches the rim", "touches ring", "hits ring"]
+            ):
+                return _supported_response(
+                    ruling="Legal",
+                    call="Legal field goal attempt before shot-clock expiration",
+                    rule=shot_clock,
+                    explanation=(
+                        "The retrieved shot-clock rule requires the ball to leave the shooter's hand before expiration "
+                        "and then contact the basket ring. The described shot satisfies both conditions."
+                    ),
+                    assumptions=["The ball left the hand before the shot clock expired and contacted the basket ring."],
+                    confidence=0.78,
+                )
+            if any(term in question for term in ["after the shot clock", "after it expires", "after clock expires", "clock hits zero", "shot clock reads 0", "does not hit the rim", "misses the rim"]):
+                return _supported_response(
+                    ruling="Illegal",
+                    call="Shot-clock violation",
+                    rule=shot_clock,
+                    explanation=(
+                        "The retrieved shot-clock rule requires a legal field goal attempt before the clock expires and "
+                        "requires the ball to contact the basket ring. The described play fails one of those conditions."
+                    ),
+                    assumptions=["No defensive foul, kicked ball, or other reset exception occurred before the violation."],
+                    confidence=0.78,
+                )
+
+    free_throw = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "9")
+    if free_throw is not None:
+        seconds = _second_count(question)
+        if any(term in question for term in ["free throw", "free-throw", "foul shot"]):
+            if seconds is not None and seconds <= 10 and any(term in question for term in ["releases", "shoots", "attempts"]):
+                return _supported_response(
+                    ruling="Legal",
+                    call="Legal free throw timing",
+                    rule=free_throw,
+                    explanation=(
+                        "The retrieved free-throw rule requires the shooter to attempt the free throw within 10 seconds. "
+                        "The described attempt is within that limit."
+                    ),
+                    assumptions=["The official had already placed the ball at the shooter's disposal."],
+                    confidence=0.72,
+                )
+            if seconds is not None and seconds > 10:
+                return _supported_response(
+                    ruling="Illegal",
+                    call="Free throw timing violation",
+                    rule=free_throw,
+                    explanation=(
+                        "The retrieved free-throw rule requires the shooter to attempt the free throw within 10 seconds "
+                        "of controlling the ball. The described shooter exceeds that limit."
+                    ),
+                    assumptions=["The official had placed the ball at the shooter's disposal and the shooter controlled it for the stated time."],
+                    confidence=0.78,
+                )
+            if any(term in question for term in ["steps over", "crosses the free throw line", "over the free throw line"]) and any(
+                term in question for term in ["before it hits", "before the ball touches", "before the ball hits", "before the free throw ends"]
+            ):
+                return _supported_response(
+                    ruling="Illegal",
+                    call="Free throw line violation",
+                    rule=free_throw,
+                    explanation=(
+                        "The retrieved free-throw rule says the shooter may not step over the plane of the free throw "
+                        "line until the ball touches the basket ring, backboard, or the free throw ends."
+                    ),
+                    assumptions=["The shooter crossed the plane before the ball touched the ring/backboard or the free throw ended."],
+                    confidence=0.78,
+                )
+
+    personal_foul = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "12")
+    if personal_foul is not None:
+        if any(term in question for term in ["hand on the ball", "hand is on the ball", "hand while it is touching the ball", "part of the hand is in contact with the ball"]):
+            return _supported_response(
+                ruling="Legal",
+                call="Legal contact with hand on ball",
+                rule=personal_foul,
+                explanation=(
+                    "The retrieved personal-foul rule says contact on the offensive player's hand is legal while that "
+                    "part of the hand is in contact with the ball, except for flagrant or punching fouls."
+                ),
+                assumptions=["The contact was only on the hand while that hand was in contact with the ball, and it was not flagrant or punching contact."],
+                confidence=0.78,
+            )
+        no_effect = any(term in question for term in ["does not affect", "did not affect", "no effect", "no impact", "doesn't affect"])
+        effect_terms = any(term in question for term in ["affects", "changes", "reroutes", "knocks", "dislodges", "balance", "rhythm", "speed", "quickness"])
+        if any(term in question for term in ["incidental", "minor", "slight", "brushes", "light contact"]) and (no_effect or not effect_terms):
+            return _supported_response(
+                ruling="Legal",
+                call="Incidental contact",
+                rule=personal_foul,
+                explanation=(
+                    "The retrieved personal-foul rule says incidental hand contact should be ignored if it does not affect "
+                    "the offensive player's speed, quickness, balance, or rhythm."
+                ),
+                assumptions=["The contact did not affect the player's speed, quickness, balance, rhythm, or shot motion."],
+                confidence=0.72,
+            )
+        if any(term in question for term in ["hits the wrist", "hits his wrist", "hits her wrist", "slaps the wrist", "fouls the wrist", "affects the shot", "affects his shot", "affects her shot"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Defensive personal foul",
+                rule=personal_foul,
+                explanation=(
+                    "The described contact affects the offensive player's shooting motion or body control. The retrieved "
+                    "personal-foul rule prohibits illegal defensive contact and only ignores incidental hand contact that does not affect the player."
+                ),
+                assumptions=["The contact was not limited to the hand while it was on the ball and it affected the shooter's motion, balance, or rhythm."],
+                confidence=0.76,
+            )
+        if any(term in question for term in ["pushes", "push", "holds", "hold", "impedes", "body check", "reroutes", "dislodges"]):
+            return _supported_response(
+                ruling="Illegal",
+                call="Personal foul",
+                rule=personal_foul,
+                explanation=(
+                    "The retrieved personal-foul rule prohibits holding, pushing, charging into, impeding, body-checking, "
+                    "or re-routing an opponent through illegal contact."
+                ),
+                assumptions=["The contact caused displacement, re-routing, or an advantage and was not incidental."],
+                confidence=0.78,
+            )
+        if any(term in question for term in ["legal guarding position", "established position"]) and any(
+            term in question for term in ["dribbler charges", "offensive player charges", "runs into", "plows into"]
+        ):
+            return _supported_response(
+                ruling="Illegal",
+                call="Offensive foul",
+                rule=personal_foul,
+                explanation=(
+                    "The retrieved rule for a dribbler says the dribbler may not charge into an opponent who has established "
+                    "a legal guarding position, and responsibility for illegal contact is on the dribbler."
+                ),
+                assumptions=["The defender established legal guarding position before the contact."],
+                confidence=0.78,
+            )
+        if any(term in question for term in ["screen", "pick"]) and any(term in question for term in ["stationary", "set", "gives space", "normal step"]):
+            return _supported_response(
+                ruling="Legal",
+                call="Legal screen",
+                rule=personal_foul,
+                explanation=(
+                    "The retrieved screening rule prohibits screens that are too close, moving into contact, or deny a moving "
+                    "opponent a chance to avoid contact. A stationary screen with proper space fits the legal side of that rule."
+                ),
+                assumptions=["The screener was stationary, gave the opponent proper space, and did not move into illegal contact."],
+                confidence=0.7,
             )
 
     challenge = _first_relevant_rule(retrieved, lambda r: r.chunk.rule_number == "14")
