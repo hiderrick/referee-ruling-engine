@@ -162,17 +162,6 @@ def _domain_query_flags(question: str) -> dict[str, bool]:
     }
 
 
-def _embedding_input(row: dict[str, Any]) -> str:
-    return "\n".join(
-        part
-        for part in [
-            str(row.get("breadcrumb") or ""),
-            str(row.get("rule_text") or ""),
-        ]
-        if part
-    ).strip()
-
-
 def _rule_detail(row: dict[str, Any]) -> RuleDetail:
     keywords = row.get("keywords") or []
     if isinstance(keywords, str):
