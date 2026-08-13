@@ -4,7 +4,8 @@
 import { chromium } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
-const BASE = "http://localhost:3000";
+const BASE = process.env.QA_BASE_URL ?? "http://localhost:3000";
+const AUTH_ONLY = process.env.QA_AUTH_ONLY === "true";
 const OUT = "qa-shots";
 mkdirSync(OUT, { recursive: true });
 
@@ -57,6 +58,20 @@ const browser = await chromium.launch();
 for (const vp of VIEWPORTS) {
   const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
   const page = await ctx.newPage();
+
+  // Authentication screen
+  await page.goto(`${BASE}/sign-in`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Sign in" }).waitFor();
+  const authOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  if (authOverflow) throw new Error(`${vp.name} auth page has horizontal overflow`);
+  await shoot(page, `${vp.name}-0-sign-in`);
+
+  if (AUTH_ONLY) {
+    await ctx.close();
+    continue;
+  }
 
   // 1. Input screen
   await page.goto(BASE, { waitUntil: "networkidle" });

@@ -93,7 +93,7 @@ body {
 }
 
 /* Focus ring — accessible + on-brand */
-:where(a, button, textarea, [tabindex]):focus-visible {
+:where(a, button, input, textarea, [tabindex]):focus-visible {
   outline: 3px solid var(--orange);
   outline-offset: 3px;
 }
