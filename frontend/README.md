@@ -20,6 +20,32 @@ npm run dev     # http://localhost:3000
 npm run build   # production build + typecheck
 ```
 
+## Authentication
+
+Authentication is handled by Better Auth in the Next.js service. Email/password
+accounts and database sessions are always enabled. Google sign-in is enabled
+when both Google OAuth variables are present.
+
+Required production variables on the Railway `frontend` service:
+
+```text
+DATABASE_URL=${{pgvector-controlled.DATABASE_URL}}
+BETTER_AUTH_URL=https://ask-the-ref.com
+BETTER_AUTH_SECRET=<32+ character random secret>
+GOOGLE_CLIENT_ID=<Google OAuth web client ID>
+GOOGLE_CLIENT_SECRET=<Google OAuth web client secret>
+```
+
+The Railway pre-deploy command runs `pnpm auth:migrate`, which safely creates or
+updates the Better Auth tables before each frontend release. The Google OAuth
+client must allow these origins and redirect URI:
+
+```text
+https://ask-the-ref.com
+https://www.ask-the-ref.com
+https://ask-the-ref.com/api/auth/callback/google
+```
+
 > **npm registry note:** public npm is unreachable on the Walmart network.
 > This machine is configured to use
 > `https://pypi.ci.artifacts.walmart.com/artifactory/api/npm/external-npm/`.
