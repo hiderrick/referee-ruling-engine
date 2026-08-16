@@ -24,3 +24,27 @@ export interface Ruling {
   confidence: number;
   citations: Citation[];
 }
+
+export type PlanTier = "free" | "basic" | "premium";
+
+export interface UsageStatus {
+  tier: PlanTier;
+  limit: number | null;
+  remaining: number | null;
+  resetAt: string | null;
+  period: "rolling_hour" | "utc_day" | "unlimited";
+}
+
+export interface AccountStatus {
+  authenticated: boolean;
+  usage: UsageStatus;
+  billing: {
+    tier: PlanTier;
+    subscriptionStatus: string | null;
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+    hasBillingAccount: boolean;
+  };
+}
+
+export type RulingResult = Ruling & { usage: UsageStatus };

@@ -8,7 +8,7 @@ import { authClient } from "@/lib/auth-client";
 
 type Mode = "sign-in" | "sign-up";
 
-export function AuthForm() {
+export function AuthForm({ nextPath = "/" }: { nextPath?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("sign-in");
   const [showPassword, setShowPassword] = useState(false);
@@ -34,8 +34,8 @@ export function AuthForm() {
     try {
       const result =
         mode === "sign-up"
-          ? await authClient.signUp.email({ name, email, password, callbackURL: "/" })
-          : await authClient.signIn.email({ email, password, callbackURL: "/" });
+          ? await authClient.signUp.email({ name, email, password, callbackURL: nextPath })
+          : await authClient.signIn.email({ email, password, callbackURL: nextPath });
 
       if (result.error) {
         setError(result.error.message || "Authentication failed. Try again.");
@@ -43,7 +43,7 @@ export function AuthForm() {
         return;
       }
 
-      router.replace("/");
+      router.replace(nextPath);
       router.refresh();
     } catch {
       setError("Authentication is unavailable. Try again shortly.");
@@ -57,7 +57,7 @@ export function AuthForm() {
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/",
+        callbackURL: nextPath,
       });
       if (result.error) {
         setError(result.error.message || "Google sign-in failed. Try again.");

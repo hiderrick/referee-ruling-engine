@@ -41,7 +41,8 @@ The backend chooses its rule store from environment configuration:
   or `backend/data/rule_chunks.jsonl`.
 
 Railway production should provide `DATABASE_URL`, `OPENAI_API_KEY`,
-`EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS`. If `DATABASE_URL` is present
+`EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, and `RULING_API_INTERNAL_SECRET`.
+The internal secret must exactly match the frontend service. If `DATABASE_URL` is present
 without OpenAI config, `/health` reports the configuration error and ruling
 requests return 503 instead of silently using local data.
 
@@ -138,6 +139,12 @@ GET /health
 
 `POST /api/v1/rulings` returns the MVP schema from `MVP.md`, including
 `confidence` and official citations for supported rulings.
+
+The request accepts `review_mode: "standard" | "enhanced"`. Enhanced mode uses
+the same configured ruling model for a third, independent evidence-verification
+pass. When `RULING_API_INTERNAL_SECRET` is configured, callers must send it in
+the `x-ruling-api-key` header; production should always configure this so all
+metered requests pass through the frontend quota gateway.
 
 ## Layout
 

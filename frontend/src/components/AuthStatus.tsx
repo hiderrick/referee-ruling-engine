@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogIn, LogOut, UserRound } from "lucide-react";
+import { CreditCard, LogIn, LogOut, UserRound } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
 export function AuthStatus() {
@@ -25,6 +25,14 @@ export function AuthStatus() {
 
   return (
     <div className="flex items-center gap-2">
+      <Link
+        href="/pricing"
+        title="Plans and billing"
+        aria-label="Plans and billing"
+        className="nb-btn flex size-11 items-center justify-center bg-whistle"
+      >
+        <CreditCard className="size-5" aria-hidden="true" />
+      </Link>
       <div className="hidden min-w-0 items-center gap-2 sm:flex">
         <span className="flex size-9 shrink-0 items-center justify-center border-2 border-ink bg-whistle">
           <UserRound className="size-5" aria-hidden="true" />

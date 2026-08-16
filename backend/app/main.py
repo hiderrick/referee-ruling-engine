@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import os
+import secrets
+from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .retrieval import get_store, runtime_config_status
@@ -55,12 +57,25 @@ def health() -> HealthResponse:
 
 
 @app.post("/api/v1/rulings", response_model=RulingResponse)
-def create_ruling(payload: RulingRequest) -> RulingResponse:
+def create_ruling(
+    payload: RulingRequest,
+    x_ruling_api_key: Optional[str] = Header(default=None),
+) -> RulingResponse:
+    internal_secret = os.getenv("RULING_API_INTERNAL_SECRET")
+    if internal_secret and (
+        not x_ruling_api_key
+        or not secrets.compare_digest(x_ruling_api_key, internal_secret)
+    ):
+        raise HTTPException(status_code=401, detail="Invalid ruling API credentials")
     try:
         matches = get_store().retrieve(payload.question)
     except Exception as exc:
         raise HTTPException(status_code=503, detail=f"Rule retrieval is unavailable: {exc}") from exc
-    return generate_ruling(payload.question, matches)
+    return generate_ruling(
+        payload.question,
+        matches,
+        enhanced=payload.review_mode == "enhanced",
+    )
 
 
 @app.get("/api/v1/rules/{rule_id}", response_model=RuleDetail)

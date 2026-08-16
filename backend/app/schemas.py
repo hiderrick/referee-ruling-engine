@@ -10,6 +10,7 @@ RulingVerdict = Literal["Legal", "Illegal", "Insufficient information"]
 
 class RulingRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
+    review_mode: Literal["standard", "enhanced"] = "standard"
 
 
 class Citation(BaseModel):

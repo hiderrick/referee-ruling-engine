@@ -4,7 +4,7 @@
     "builder": "NIXPACKS"
   },
   "deploy": {
-    "preDeployCommand": "pnpm auth:migrate",
+    "preDeployCommand": "pnpm db:setup",
     "startCommand": "pnpm exec next start -p $PORT",
     "healthcheckPath": "/",
     "healthcheckTimeout": 300,

@@ -1,27 +1,13 @@
 import { betterAuth } from "better-auth";
-import { Pool } from "pg";
-
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is required for authentication.");
-}
+import { db } from "@/lib/db";
 
 const googleConfigured = Boolean(
   process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET,
 );
 
-const pool = new Pool({
-  connectionString: databaseUrl,
-  ssl:
-    process.env.PGSSLMODE === "require"
-      ? { rejectUnauthorized: false }
-      : undefined,
-});
-
 export const auth = betterAuth({
   appName: "AskTheRef",
-  database: pool,
+  database: db,
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,

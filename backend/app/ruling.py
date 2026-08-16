@@ -13,7 +13,11 @@ from .schemas import Citation, PlayFacts, RetrievedRule, RulingEvaluation, Rulin
 SUPPORTED_RULINGS = {"Legal", "Illegal", "Insufficient information"}
 
 
-def generate_ruling(question: str, retrieved: list[RetrievedRule]) -> RulingResponse:
+def generate_ruling(
+    question: str,
+    retrieved: list[RetrievedRule],
+    enhanced: bool = False,
+) -> RulingResponse:
     if not retrieved or retrieved[0].score < 0.08:
         return RulingResponse(
             ruling="Insufficient information",
@@ -32,7 +36,12 @@ def generate_ruling(question: str, retrieved: list[RetrievedRule]) -> RulingResp
     cfg = load_config()
     if cfg.openai_api_key and os.getenv("ENABLE_LLM_RULINGS", "true").lower() not in {"0", "false", "no"}:
         try:
-            generated = _generate_with_openai(question, retrieved, cfg.openai_api_key)
+            generated = _generate_with_openai(
+                question,
+                retrieved,
+                cfg.openai_api_key,
+                enhanced=enhanced,
+            )
             return _apply_deterministic_guardrail(question, retrieved, generated)
         except Exception:
             # Local/dev resilience: keep the API usable if generation fails.
@@ -42,7 +51,12 @@ def generate_ruling(question: str, retrieved: list[RetrievedRule]) -> RulingResp
     return _generate_heuristic(question, retrieved)
 
 
-def _generate_with_openai(question: str, retrieved: list[RetrievedRule], api_key: str) -> RulingResponse:
+def _generate_with_openai(
+    question: str,
+    retrieved: list[RetrievedRule],
+    api_key: str,
+    enhanced: bool = False,
+) -> RulingResponse:
     from openai import OpenAI  # type: ignore
 
     client = OpenAI(api_key=api_key)
@@ -52,6 +66,15 @@ def _generate_with_openai(question: str, retrieved: list[RetrievedRule], api_key
 
     facts = _extract_play_facts(client, fact_model, question)
     evaluation = _evaluate_structured_ruling(client, ruling_model, question, facts, rules)
+    if enhanced:
+        evaluation = _verify_structured_ruling(
+            client,
+            ruling_model,
+            question,
+            facts,
+            rules,
+            evaluation,
+        )
     return _validate_generated(_evaluation_to_generated_data(evaluation, retrieved), retrieved)
 
 
@@ -127,6 +150,50 @@ def _evaluate_structured_ruling(
     parsed = resp.choices[0].message.parsed
     if parsed is None:
         raise ValueError("OpenAI rule evaluation returned no parsed RulingEvaluation")
+    return parsed
+
+
+def _verify_structured_ruling(
+    client: Any,
+    model: str,
+    question: str,
+    facts: PlayFacts,
+    rules: list[dict[str, Any]],
+    preliminary: RulingEvaluation,
+) -> RulingEvaluation:
+    """Premium verification pass using the same model and authoritative rules."""
+    resp = client.beta.chat.completions.parse(
+        model=model,
+        temperature=0.0,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "You are the final-review referee for an NBA rules RAG engine. Audit the preliminary ruling "
+                    "against the normalized facts and retrieved NBA rules. Correct unsupported conclusions, missing "
+                    "qualifications, and invalid citations. Use only the retrieved rules and their exact source_url "
+                    "values. If any fact required for Legal or Illegal is missing, return Insufficient information."
+                ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    {
+                        "original_question": question,
+                        "play_facts": facts.model_dump(),
+                        "retrieved_rules": rules,
+                        "preliminary_ruling": preliminary.model_dump(),
+                        "instruction": "Return the corrected final ruling after an independent evidence check.",
+                    },
+                    ensure_ascii=False,
+                ),
+            },
+        ],
+        response_format=RulingEvaluation,
+    )
+    parsed = resp.choices[0].message.parsed
+    if parsed is None:
+        raise ValueError("OpenAI enhanced verification returned no parsed RulingEvaluation")
     return parsed
 
 
