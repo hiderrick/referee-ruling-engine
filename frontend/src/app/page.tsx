@@ -1,14 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Scoreboard } from "@/components/Scoreboard";
 import { ReviewConsole } from "@/components/ReviewConsole";
 import { ReviewingOverlay } from "@/components/ReviewingOverlay";
 import { RulingCard } from "@/components/RulingCard";
 import { requestRuling } from "@/lib/api";
+import { getAuthErrorMessage } from "@/lib/auth-errors";
 import type { Ruling } from "@/lib/types";
 
 type Phase = "input" | "reviewing" | "result" | "error";
+
+function AuthErrorBanner() {
+  const searchParams = useSearchParams();
+  const code = searchParams.get("error");
+
+  if (!code) return null;
+
+  return (
+    <div className="mx-auto mt-2 w-full max-w-xl px-4 sm:px-6">
+      <div role="alert" className="border-3 border-foul bg-foul/10 p-4 text-sm font-bold text-ink">
+        <p>{getAuthErrorMessage(code)}</p>
+        {code === "account_not_linked" && (
+          <Link
+            href="/sign-in?error=account_not_linked"
+            className="mt-3 inline-block font-mono text-xs font-bold uppercase underline"
+          >
+            Sign in to connect Google
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   const [phase, setPhase] = useState<Phase>("input");
@@ -40,6 +66,10 @@ export default function Home() {
   return (
     <>
       <Scoreboard />
+
+      <Suspense fallback={null}>
+        <AuthErrorBanner />
+      </Suspense>
 
       <main className="flex flex-1 flex-col pt-8 pb-12 sm:-mt-[8vh] sm:pt-8 sm:pb-16">
         {phase === "input" && (

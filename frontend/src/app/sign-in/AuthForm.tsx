@@ -8,13 +8,21 @@ import { authClient } from "@/lib/auth-client";
 
 type Mode = "sign-in" | "sign-up";
 
-export function AuthForm() {
+type AuthFormProps = {
+  connectGoogleAfterSignIn?: boolean;
+  initialError?: string;
+};
+
+export function AuthForm({
+  connectGoogleAfterSignIn = false,
+  initialError = "",
+}: AuthFormProps) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("sign-in");
   const [showPassword, setShowPassword] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
 
   useEffect(() => {
     fetch("/api/auth/config")
@@ -32,10 +40,14 @@ export function AuthForm() {
     const name = String(formData.get("name") ?? "").trim();
 
     try {
+      const callbackURL =
+        mode === "sign-in" && connectGoogleAfterSignIn
+          ? "/account?connect=google"
+          : "/";
       const result =
         mode === "sign-up"
           ? await authClient.signUp.email({ name, email, password, callbackURL: "/" })
-          : await authClient.signIn.email({ email, password, callbackURL: "/" });
+          : await authClient.signIn.email({ email, password, callbackURL });
 
       if (result.error) {
         setError(result.error.message || "Authentication failed. Try again.");
@@ -43,7 +55,7 @@ export function AuthForm() {
         return;
       }
 
-      router.replace("/");
+      router.replace(callbackURL);
       router.refresh();
     } catch {
       setError("Authentication is unavailable. Try again shortly.");
@@ -58,6 +70,7 @@ export function AuthForm() {
       const result = await authClient.signIn.social({
         provider: "google",
         callbackURL: "/",
+        errorCallbackURL: "/sign-in",
       });
       if (result.error) {
         setError(result.error.message || "Google sign-in failed. Try again.");
