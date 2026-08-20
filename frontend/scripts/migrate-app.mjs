@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
@@ -7,10 +7,7 @@ if (!databaseUrl) {
   throw new Error("DATABASE_URL is required for application migrations.");
 }
 
-const sqlPath = fileURLToPath(
-  new URL("../sql/002_billing_and_usage.sql", import.meta.url),
-);
-const sql = await readFile(sqlPath, "utf8");
+const sqlDirectory = fileURLToPath(new URL("../sql/", import.meta.url));
 const pool = new pg.Pool({
   connectionString: databaseUrl,
   ssl:
@@ -20,8 +17,14 @@ const pool = new pg.Pool({
 });
 
 try {
-  await pool.query(sql);
-  process.stdout.write("Application billing and usage schema is up to date.\n");
+  const migrations = (await readdir(sqlDirectory))
+    .filter((filename) => filename.endsWith(".sql"))
+    .sort();
+  for (const migration of migrations) {
+    const sql = await readFile(`${sqlDirectory}/${migration}`, "utf8");
+    await pool.query(sql);
+  }
+  process.stdout.write("Application schema is up to date.\n");
 } finally {
   await pool.end();
 }
