@@ -39,6 +39,8 @@ GOOGLE_CLIENT_SECRET=<Google OAuth web client secret>
 RULING_API_BASE_URL=<private or public backend origin>
 RULING_API_INTERNAL_SECRET=<shared random secret>
 ANONYMOUS_ID_SECRET=<separate random HMAC secret>
+ANALYTICS_ADMIN_EMAILS=<comma-separated verified dashboard viewer emails>
+ANALYTICS_TIME_ZONE=America/New_York
 STRIPE_SECRET_KEY=<sk_test_... or sk_live_...>
 STRIPE_WEBHOOK_SECRET=<whsec_...>
 STRIPE_BASIC_PRICE_ID=<price_...>
@@ -145,6 +147,30 @@ allow plan switching, payment-method updates, invoice history, and cancellation.
 Test-mode and live-mode products, Price IDs, API keys, and webhook signing
 secrets are separate. Repeat the catalog and webhook setup in live mode at
 launch; never put Stripe secrets in `NEXT_PUBLIC_` variables.
+
+## Visit analytics
+
+The Next.js service records consented browser pageviews and server-visible
+automated requests in Postgres as one combined visit metric. A minimal
+first-party cookie banner offers **Accept** and **No thanks**; declining prevents
+browser visit storage. The cookie contains a
+random identifier, and only its HMAC hash is stored. Raw IP addresses and raw
+user-agent strings are not retained.
+
+The private dashboard is available at `/admin/analytics`. Sign in with Better
+Auth using a verified email listed in the comma-separated
+`ANALYTICS_ADMIN_EMAILS` environment variable. Social-provider accounts carry
+the provider's verification status; unverified password accounts are denied.
+The dashboard supports preset ranges, local-time custom ranges, and all-time
+totals. `ANALYTICS_TIME_ZONE` controls server-rendered date labels and defaults
+to `America/New_York`.
+
+Human uniqueness is best-effort: clearing the anonymous cookie or changing
+browsers creates a new visitor. Automated requests are included in total visits
+without being reported as a separate category.
+
+Railway probes `/api/health`, which is excluded from analytics along with API
+routes, static assets, browser prefetches, and the dashboard itself.
 
 ## Accessibility
 
