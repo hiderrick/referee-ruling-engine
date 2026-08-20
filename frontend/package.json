@@ -7,6 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "vitest run",
     "lint": "eslint",
     "auth:generate": "auth generate --config ./src/lib/auth.ts --output ./auth-schema.sql --yes",
     "auth:migrate": "auth migrate --config ./src/lib/auth.ts --yes"
@@ -31,7 +32,8 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.10"
   },
   "allowScripts": {
     "fsevents@2.3.2": true,
