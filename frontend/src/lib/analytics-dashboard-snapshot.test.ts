@@ -10,7 +10,7 @@ describe("analytics dashboard snapshot", () => {
     query.mockReset();
   });
 
-  it("reports all human visits and keeps automated requests separate", async () => {
+  it("includes human and automated traffic in total visits", async () => {
     const bucket = new Date("2026-08-23T00:00:00.000Z");
     query
       .mockResolvedValueOnce({
@@ -41,8 +41,8 @@ describe("analytics dashboard snapshot", () => {
       trend: [{ bucket, visits: 12 }],
     });
     expect(query).toHaveBeenCalledTimes(3);
-    expect(query.mock.calls[0]?.[0]).toContain("FILTER (WHERE NOT is_automated)");
-    expect(query.mock.calls[1]?.[0]).toContain("AND NOT is_automated");
-    expect(query.mock.calls[2]?.[0]).toContain("AND NOT is_automated");
+    expect(query.mock.calls[0]?.[0]).toContain("count(*)::text AS visits");
+    expect(query.mock.calls[1]?.[0]).not.toContain("NOT is_automated");
+    expect(query.mock.calls[2]?.[0]).not.toContain("NOT is_automated");
   });
 });
