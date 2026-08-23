@@ -22,11 +22,16 @@ export const proxy: NextProxy = (request, event) => {
   const automated = isAutomatedVisitor(request.headers.get("user-agent"));
   const response = NextResponse.next();
 
-  if (!automated) {
-    if (request.cookies.get(ANALYTICS_CONSENT_COOKIE)?.value !== "accepted") {
-      return response;
-    }
+  if (automated) {
+    event.waitUntil(
+      recordVisit(path, null, true).catch((error) =>
+        console.error("Could not record automated visit.", error),
+      ),
+    );
+    return response;
+  }
 
+  if (request.cookies.get(ANALYTICS_CONSENT_COOKIE)?.value === "accepted") {
     const existingToken = request.cookies.get(ANALYTICS_VISITOR_COOKIE)?.value;
     const rawToken = existingToken ?? newAnalyticsVisitorToken();
     if (!existingToken) {
@@ -40,15 +45,20 @@ export const proxy: NextProxy = (request, event) => {
     }
     event.waitUntil(
       recordConsentedVisit(path, rawToken).catch(
-        (error) => console.error("Could not record analytics visit.", error),
+        async (error) => {
+          console.error("Could not identify consenting analytics visitor.", error);
+          await recordVisit(path, null, false).catch((fallbackError) =>
+            console.error("Could not record anonymous analytics visit.", fallbackError),
+          );
+        },
       ),
     );
     return response;
   }
 
   event.waitUntil(
-    recordVisit(path, null).catch((error) =>
-      console.error("Could not record automated visit.", error),
+    recordVisit(path, null, false).catch((error) =>
+      console.error("Could not record anonymous analytics visit.", error),
     ),
   );
   return response;

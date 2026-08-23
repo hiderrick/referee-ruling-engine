@@ -8,7 +8,7 @@ import { POST } from "./route";
 
 function consentRequest(
   headers: Record<string, string>,
-  body = JSON.stringify({ choice: "accepted", path: "/pricing" }),
+  body = JSON.stringify({ choice: "accepted" }),
 ) {
   return new NextRequest("https://ask-the-ref.com/api/analytics/consent", {
     method: "POST",
@@ -43,7 +43,7 @@ describe("analytics consent route", () => {
     const response = await POST(consentRequest(validHeaders));
     expect(response.status).toBe(200);
     expect(response.headers.get("set-cookie")).toContain("asktheref_analytics_consent=accepted");
-    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).not.toHaveBeenCalled();
   });
 
   it("rejects a cross-origin request before setting cookies", async () => {
@@ -64,7 +64,7 @@ describe("analytics consent route", () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it("fails open when all analytics hash secrets are blank", async () => {
+  it("does not require an analytics hash secret to save consent", async () => {
     process.env.ANALYTICS_ID_SECRET = "";
     process.env.ANONYMOUS_ID_SECRET = " ";
     process.env.BETTER_AUTH_SECRET = "";

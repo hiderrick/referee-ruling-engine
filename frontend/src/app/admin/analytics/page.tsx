@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Eye, UsersRound } from "lucide-react";
+import { ArrowLeft, Bot, Eye, UsersRound } from "lucide-react";
 import { AnalyticsFilters } from "@/components/AnalyticsFilters";
 import { Scoreboard } from "@/components/Scoreboard";
 import { auth } from "@/lib/auth";
@@ -88,7 +88,7 @@ export default async function AnalyticsPage({
           <h1 className="mt-5 font-display text-5xl uppercase leading-none sm:text-7xl">Visit analytics</h1>
           <p className="mt-3 max-w-3xl text-ink/70">
             {range.label}: {range.from ? formatter.format(range.from) : "first recorded visit"} to {formatter.format(range.to)}.
-            Counts combine consented browser visits and automated requests.
+            Human visits are counted whether visitors accept, decline, or ignore analytics cookies.
           </p>
         </div>
 
@@ -99,11 +99,11 @@ export default async function AnalyticsPage({
           initialTo={range.to.toISOString()}
         />
 
-        <section aria-label="Visit totals" className="mt-6 grid gap-4 sm:grid-cols-2">
+        <section aria-label="Visit totals" className="mt-6 grid gap-4 sm:grid-cols-3">
           <MetricCard
-            label="Total visits"
+            label="Overall visits"
             value={snapshot.summary.visits}
-            note="Browsers and automated requests"
+            note="All human visits, regardless of cookie choice"
             icon={<Eye className="size-5" aria-hidden="true" />}
             color="bg-paper"
           />
@@ -113,6 +113,13 @@ export default async function AnalyticsPage({
             note="Anonymous browser identifiers only"
             icon={<UsersRound className="size-5" aria-hidden="true" />}
             color="bg-whistle"
+          />
+          <MetricCard
+            label="Automated requests"
+            value={snapshot.summary.automatedRequests}
+            note="Bots and other automated clients, excluded from overall visits"
+            icon={<Bot className="size-5" aria-hidden="true" />}
+            color="bg-orange/40"
           />
         </section>
 

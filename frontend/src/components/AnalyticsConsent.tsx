@@ -34,10 +34,7 @@ export function AnalyticsConsent() {
       const response = await fetch("/api/analytics/consent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          choice,
-          path: `${window.location.pathname}${window.location.search}`,
-        }),
+        body: JSON.stringify({ choice }),
       });
       if (!response.ok) throw new Error("Preference could not be saved.");
       setChoiceSavedNow(true);
@@ -56,7 +53,8 @@ export function AnalyticsConsent() {
       className="fixed inset-x-3 bottom-3 z-50 mx-auto flex max-w-2xl flex-col gap-3 border-[3px] border-ink bg-paper p-3 shadow-[4px_4px_0_0_var(--ink)] sm:flex-row sm:items-center"
     >
       <p className="flex-1 text-sm font-medium">
-        One anonymous cookie helps us count visits. No ads or cross-site tracking.
+        We count aggregate page visits without cookies. Accepting one anonymous
+        cookie also helps us count unique visitors. No ads or cross-site tracking.
       </p>
       <div className="flex shrink-0 gap-2">
         <button
@@ -65,7 +63,7 @@ export function AnalyticsConsent() {
           onClick={() => choose("declined")}
           className="border-2 border-ink bg-white px-3 py-2 font-mono text-[11px] font-bold uppercase"
         >
-          No thanks
+          No cookie
         </button>
         <button
           type="button"

@@ -1,14 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAutomatedVisitor } from "@/lib/analytics-classifier";
 import { isSameOriginAnalyticsRequest } from "@/lib/analytics-request";
 import {
   ANALYTICS_CONSENT_COOKIE,
   ANALYTICS_COOKIE_MAX_AGE,
   ANALYTICS_VISITOR_COOKIE,
-  isTrackableAnalyticsPath,
   newAnalyticsVisitorToken,
-  normalizeTrackedPath,
-  recordConsentedVisit,
 } from "@/lib/analytics";
 
 export const runtime = "nodejs";
@@ -49,8 +45,6 @@ export async function POST(request: NextRequest) {
     return response;
   }
 
-  const path = normalizeTrackedPath(body?.path);
-  const automated = isAutomatedVisitor(request.headers.get("user-agent"));
   const existingToken = request.cookies.get(ANALYTICS_VISITOR_COOKIE)?.value;
   const rawToken = existingToken ?? newAnalyticsVisitorToken();
   if (!existingToken) {
@@ -61,12 +55,6 @@ export async function POST(request: NextRequest) {
       maxAge: ANALYTICS_COOKIE_MAX_AGE,
       path: "/",
     });
-  }
-
-  if (path && isTrackableAnalyticsPath(path) && !automated) {
-    await recordConsentedVisit(path, rawToken).catch(
-      (error) => console.error("Could not record accepted analytics visit.", error),
-    );
   }
 
   return response;
