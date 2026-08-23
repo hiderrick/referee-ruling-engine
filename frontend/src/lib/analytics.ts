@@ -62,10 +62,11 @@ export function isTrackableAnalyticsPath(path: string): boolean {
 export async function recordVisit(
   path: string,
   visitorHash: string | null,
+  isAutomated: boolean,
 ): Promise<void> {
   await db.query(
-    `INSERT INTO visit_events (path, visitor_hash) VALUES ($1, $2)`,
-    [path, visitorHash],
+    `INSERT INTO visit_events (path, visitor_hash, is_automated) VALUES ($1, $2, $3)`,
+    [path, visitorHash, isAutomated],
   );
 }
 
@@ -73,5 +74,5 @@ export async function recordConsentedVisit(
   path: string,
   rawVisitorToken: string,
 ): Promise<void> {
-  await recordVisit(path, analyticsVisitorHash(rawVisitorToken));
+  await recordVisit(path, analyticsVisitorHash(rawVisitorToken), false);
 }

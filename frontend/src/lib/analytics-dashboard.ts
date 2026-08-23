@@ -5,6 +5,7 @@ export interface AnalyticsSnapshot {
   summary: {
     visits: number;
     uniqueConsentingVisitors: number;
+    automatedRequests: number;
   };
   topPages: Array<{
     path: string;
@@ -41,10 +42,12 @@ export async function getAnalyticsSnapshot(
     db.query<{
       visits: string;
       unique_consenting_visitors: string;
+      automated_requests: string;
     }>(
       `SELECT
-         count(*)::text AS visits,
-         count(DISTINCT visitor_hash)::text AS unique_consenting_visitors
+         count(*) FILTER (WHERE NOT is_automated)::text AS visits,
+         count(DISTINCT visitor_hash) FILTER (WHERE NOT is_automated)::text AS unique_consenting_visitors,
+         count(*) FILTER (WHERE is_automated)::text AS automated_requests
        FROM visit_events
        WHERE ${where}`,
       params,
@@ -54,6 +57,7 @@ export async function getAnalyticsSnapshot(
               count(*)::text AS visits
          FROM visit_events
         WHERE ${where}
+          AND NOT is_automated
         GROUP BY path
         ORDER BY count(*) DESC, path
         LIMIT 10`,
@@ -64,6 +68,7 @@ export async function getAnalyticsSnapshot(
               count(*)::text AS visits
          FROM visit_events
         WHERE ${where}
+          AND NOT is_automated
         GROUP BY 1
         ORDER BY 1`,
       params,
@@ -75,6 +80,7 @@ export async function getAnalyticsSnapshot(
     summary: {
       visits: number(summary?.visits),
       uniqueConsentingVisitors: number(summary?.unique_consenting_visitors),
+      automatedRequests: number(summary?.automated_requests),
     },
     topPages: pagesResult.rows.map((row) => ({
       path: row.path,
