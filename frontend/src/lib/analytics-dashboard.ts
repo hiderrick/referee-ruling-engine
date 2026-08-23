@@ -45,7 +45,7 @@ export async function getAnalyticsSnapshot(
       automated_requests: string;
     }>(
       `SELECT
-         count(*) FILTER (WHERE NOT is_automated)::text AS visits,
+         count(*)::text AS visits,
          count(DISTINCT visitor_hash) FILTER (WHERE NOT is_automated)::text AS unique_consenting_visitors,
          count(*) FILTER (WHERE is_automated)::text AS automated_requests
        FROM visit_events
@@ -57,7 +57,6 @@ export async function getAnalyticsSnapshot(
               count(*)::text AS visits
          FROM visit_events
         WHERE ${where}
-          AND NOT is_automated
         GROUP BY path
         ORDER BY count(*) DESC, path
         LIMIT 10`,
@@ -68,7 +67,6 @@ export async function getAnalyticsSnapshot(
               count(*)::text AS visits
          FROM visit_events
         WHERE ${where}
-          AND NOT is_automated
         GROUP BY 1
         ORDER BY 1`,
       params,
