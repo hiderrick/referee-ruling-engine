@@ -13,7 +13,7 @@ export function Scoreboard() {
           </div>
           <div className="min-w-0 leading-none">
             <p className="hidden font-mono text-[10px] font-bold uppercase tracking-[0.25em] text-ink/70 sm:block sm:text-xs">
-              Official NBA Rulebook · RAG
+              Official NBA Rulebook
             </p>
             {/* AskTheRef wordmark — chunky arena marquee logo */}
             <h1 className="mt-1.5 flex items-baseline font-display text-4xl uppercase leading-[0.85] sm:text-7xl">
