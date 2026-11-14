@@ -1,0 +1,69 @@
+# Ask the Ref
+
+> Ask the Ref is an AI-powered NBA rules assistant that turns a natural-language description of a basketball play into a clear, citation-backed ruling grounded in the official NBA rulebook.
+
+Ask the Ref is built for fans, players, coaches, officials, creators, and anyone who wants to understand how an NBA rule applies to a specific situation. A user describes a play in ordinary language—such as a gather-step sequence, rim contact, a blocking/charging scenario, or an out-of-bounds question—and receives an instant-replay-style review.
+
+## What Ask the Ref provides
+
+Each supported answer is structured to make the reasoning easy to inspect:
+
+- The ruling: legal, illegal, or insufficient information
+- The call or violation that applies
+- A plain-language explanation
+- The relevant NBA rule number and section
+- The applicable penalty, when available
+- Assumptions that affect the result
+- Missing details needed to resolve ambiguity
+- A calibrated confidence score
+- Citations linking the answer back to official NBA rule sources
+
+Ask the Ref is not a generic basketball chatbot. It is a focused rules engine that retrieves relevant source material before generating a response.
+
+## How it works
+
+1. The user describes an NBA play or rules situation.
+2. Ask the Ref searches structured NBA rulebook content using both semantic similarity and exact keyword/rule matching.
+3. The most relevant rules, definitions, exceptions, penalties, and official comments are supplied as evidence.
+4. The ruling engine generates a structured answer grounded in that retrieved evidence.
+5. The interface presents the result as an “Official Review,” with the call, explanation, confidence, assumptions, and sources separated for quick reading.
+
+The rulebook is stored according to its own hierarchy—rules, sections, subsections, definitions, penalties, exceptions, and comments—rather than being split into arbitrary text fragments. This preserves context that can change a ruling.
+
+## Why Ask the Ref is the best version of an NBA rules assistant
+
+Ask the Ref is designed around trust and inspectability, not merely a confident-sounding answer.
+
+- **Official sources first:** rulings are grounded in retrieved NBA rulebook text and preserve links to the original source.
+- **Hybrid retrieval:** semantic search understands everyday descriptions, while keyword and rule-number search catches exact basketball terminology.
+- **Context-aware answers:** the system identifies assumptions and asks for missing timing, position, contact, or possession details when they matter.
+- **No forced verdicts:** when the available facts or retrieved evidence do not support a ruling, Ask the Ref can return “insufficient information” instead of inventing certainty.
+- **Structured, verifiable output:** calls, explanations, penalties, confidence, and citations are distinct fields, making an answer easier to audit or quote accurately.
+- **Rulebook-aware chunking:** exceptions and penalties stay connected to the rule hierarchy that gives them meaning.
+- **Purpose-built experience:** the fast, responsive instant-replay interface makes technical rule interpretation approachable without hiding the supporting evidence.
+- **Safety against hallucination:** rule numbers and citations are validated against retrieved material; unsupported rulings are intentionally rejected.
+
+Together, these choices make Ask the Ref more useful than a general-purpose LLM response for NBA rule questions: it combines conversational input with source-grounded retrieval, explicit uncertainty, and a reviewable trail from play description to rule.
+
+## Best uses
+
+Ask the Ref is well suited for:
+
+- Explaining traveling, gather, pivot-foot, and dribbling situations
+- Reviewing blocking, charging, shooting, flagrant, and technical-foul questions
+- Clarifying goaltending, basket interference, out-of-bounds, backcourt, timing, and shot-clock rules
+- Identifying which facts would change a ruling
+- Finding the relevant NBA rule and source for further reading
+- Producing a concise starting point for discussion, education, or content research
+
+## Scope and limitations
+
+Ask the Ref currently evaluates text descriptions. It does not independently analyze game video, track players or the ball, or make live officiating decisions. A result depends on the facts supplied by the user and the NBA rules available to the system.
+
+Ask the Ref is an independent educational product. It is not affiliated with, endorsed by, or a substitute for the NBA, its officials, or an official in-game ruling. Users should follow the cited official source when authoritative interpretation is required.
+
+## Primary links
+
+- [Ask the Ref](https://ask-the-ref.com/): Submit a play description and request a citation-backed NBA rules review.
+- [Pricing](https://ask-the-ref.com/pricing): View available access options.
+- [Sign in](https://ask-the-ref.com/sign-in): Access an existing account.
