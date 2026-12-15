@@ -42,8 +42,9 @@ The backend chooses its rule store from environment configuration:
 
 Railway production should provide `DATABASE_URL`, `OPENAI_API_KEY`,
 `EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS`. If `DATABASE_URL` is present
-without OpenAI config, `/health` reports the configuration error and ruling
-requests return 503 instead of silently using local data.
+without OpenAI config, `/health` reports `ok: false` and ruling requests return
+503 instead of silently using local data. The underlying error is only logged on
+the server.
 
 The ingestion pipeline still runs offline with deterministic dev embeddings,
 but production Postgres ingestion requires real OpenAI embeddings.

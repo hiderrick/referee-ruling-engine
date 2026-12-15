@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -9,6 +10,8 @@ from .rate_limit import RateLimiter
 from .retrieval import get_store, runtime_config_status
 from .ruling import generate_ruling
 from .schemas import HealthResponse, RuleDetail, RulingRequest, RulingResponse
+
+logger = logging.getLogger(__name__)
 
 
 def _configured_origins() -> list[str]:
@@ -63,14 +66,15 @@ def health() -> HealthResponse:
             database_url_configured=status["database_url_configured"],
             error=None if count > 0 else "No rule chunks are available. Run ingestion for this environment.",
         )
-    except Exception as exc:
+    except Exception:
+        logger.exception("Health check could not read the rule store")
         return HealthResponse(
             ok=False,
             store="postgres" if status["database_url_configured"] else "local",
             rule_chunks=0,
             openai_configured=status["openai_configured"],
             database_url_configured=status["database_url_configured"],
-            error=str(exc),
+            error="The rule store is unavailable. See the server logs.",
         )
 
 
@@ -79,7 +83,10 @@ def create_ruling(payload: RulingRequest) -> RulingResponse:
     try:
         matches = get_store().retrieve(payload.question)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Rule retrieval is unavailable: {exc}") from exc
+        logger.exception("Rule retrieval failed")
+        raise HTTPException(
+            status_code=503, detail="Rule retrieval is unavailable. Please try again later."
+        ) from exc
     return generate_ruling(payload.question, matches)
 
 
@@ -88,7 +95,8 @@ def get_rule(rule_id: str) -> RuleDetail:
     try:
         rule = get_store().get_rule(rule_id)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Rule store is unavailable: {exc}") from exc
+        logger.exception("Rule lookup failed")
+        raise HTTPException(status_code=503, detail="Rule store is unavailable.") from exc
     if rule is None:
         raise HTTPException(status_code=404, detail="Rule not found")
     return rule

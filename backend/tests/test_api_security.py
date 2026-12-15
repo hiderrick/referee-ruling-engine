@@ -67,3 +67,18 @@ class ApiSecurityTests(unittest.TestCase):
         for _ in range(5):
             self._ask("198.51.100.1")
         self.assertEqual(main.get_store.call_count, 2)
+
+    def test_store_errors_are_logged_but_not_returned(self):
+        main.get_store.side_effect = RuntimeError("connection to 10.0.0.5 failed for user rules")
+        requests = {
+            "/health": lambda: self.client.get("/health"),
+            "/api/v1/rules/10": lambda: self.client.get("/api/v1/rules/10"),
+            "/api/v1/rulings": lambda: self._ask("198.51.100.1"),
+        }
+        for path, send in requests.items():
+            with self.subTest(path), self.assertLogs("app.main", "ERROR") as logs:
+                response = send()
+                self.assertEqual(response.status_code, 200 if path == "/health" else 503)
+                self.assertIn("unavailable", response.text)
+                self.assertNotIn("10.0.0.5", response.text)
+                self.assertIn("10.0.0.5", logs.output[0])
