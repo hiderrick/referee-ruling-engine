@@ -114,7 +114,7 @@ docker run --name nba-rules-pgvector \
   -e POSTGRES_USER=admin \
   -e POSTGRES_PASSWORD=admin \
   -e POSTGRES_DB=nba_rules \
-  -p 5433:5432 \
+  -p 127.0.0.1:5433:5432 \
   -d pgvector/pgvector:pg16
 
 DATABASE_URL=postgresql://admin:admin@localhost:5433/nba_rules \
