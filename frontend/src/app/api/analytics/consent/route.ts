@@ -6,6 +6,7 @@ import {
   ANALYTICS_VISITOR_COOKIE,
   newAnalyticsVisitorToken,
 } from "@/lib/analytics";
+import { limitBody } from "@/lib/body-limit";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Cross-origin request rejected." }, { status: 403 });
   }
 
-  const body = await request.json().catch(() => null);
+  const limited = await limitBody(request);
+  if (!limited) {
+    return NextResponse.json({ detail: "Request body is too large." }, { status: 413 });
+  }
+  const body = await limited.json().catch(() => null);
   const choice = body?.choice;
   if (choice !== "accepted" && choice !== "declined") {
     return NextResponse.json({ detail: "Invalid analytics choice." }, { status: 400 });
