@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { MAX_BODY_BYTES } from "@/lib/body-limit";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("@/lib/db", () => ({ db: { query } }));
@@ -60,6 +61,13 @@ describe("analytics consent route", () => {
       consentRequest({ ...validHeaders, "content-type": "text/plain" }),
     );
     expect(response.status).toBe(415);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("rejects an oversized body before setting cookies", async () => {
+    const response = await POST(consentRequest(validHeaders, "a".repeat(MAX_BODY_BYTES + 1)));
+    expect(response.status).toBe(413);
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(query).not.toHaveBeenCalled();
   });
