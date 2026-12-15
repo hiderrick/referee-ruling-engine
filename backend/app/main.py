@@ -29,7 +29,6 @@ app = FastAPI(title="Ask the Ref API", version="0.2.0", max_body_size=MAX_BODY_B
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_configured_origins(),
-    allow_origin_regex=r"https://.*\.up\.railway\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],

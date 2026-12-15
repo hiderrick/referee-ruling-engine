@@ -82,3 +82,11 @@ class ApiSecurityTests(unittest.TestCase):
                 self.assertIn("unavailable", response.text)
                 self.assertNotIn("10.0.0.5", response.text)
                 self.assertIn("10.0.0.5", logs.output[0])
+
+    def test_cors_allows_only_configured_origins(self):
+        def allowed(origin):
+            response = self.client.get("/health", headers={"Origin": origin})
+            return response.headers.get("access-control-allow-origin")
+
+        self.assertEqual(allowed("https://ask-the-ref.com"), "https://ask-the-ref.com")
+        self.assertIsNone(allowed("https://someone-else.up.railway.app"))
