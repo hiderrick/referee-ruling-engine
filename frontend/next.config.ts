@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // We don't use next/image. This also turns off the public /_next/image endpoint.
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
