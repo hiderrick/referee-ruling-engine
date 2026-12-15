@@ -18,7 +18,10 @@ def _configured_origins() -> list[str]:
     return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
 
 
-app = FastAPI(title="Ask the Ref API", version="0.2.0")
+# Fits the longest question we accept, even when every character is JSON-escaped.
+MAX_BODY_BYTES = 64 * 1024
+
+app = FastAPI(title="Ask the Ref API", version="0.2.0", max_body_size=MAX_BODY_BYTES)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_configured_origins(),

@@ -2,7 +2,7 @@
 name = "referee-ruling-engine"
 version = "0.1.0"
 description = "NBA rulebook RAG backend - Phase 1 ingestion pipeline"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 
 # Production dependencies. The Phase 1 ingestion pipeline is written to run
 # with the Python standard library ALONE (so it is testable offline), and to
@@ -17,13 +17,13 @@ dependencies = [
     "openai>=1.40",
     "psycopg[binary]>=3.2",
     "pgvector>=0.3",
-    "fastapi>=0.115",
+    "fastapi>=0.164",
     "pydantic>=2.8",
     "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "httpx2>=2.0"]
 
 [project.scripts]
 nba-ingest = "ingest.pipeline:main"
