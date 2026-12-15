@@ -42,8 +42,9 @@ The backend chooses its rule store from environment configuration:
 
 Railway production should provide `DATABASE_URL`, `OPENAI_API_KEY`,
 `EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS`. If `DATABASE_URL` is present
-without OpenAI config, `/health` reports the configuration error and ruling
-requests return 503 instead of silently using local data.
+without OpenAI config, `/health` reports `ok: false` and ruling requests return
+503 instead of silently using local data. The underlying error is only logged on
+the server.
 
 The ingestion pipeline still runs offline with deterministic dev embeddings,
 but production Postgres ingestion requires real OpenAI embeddings.
@@ -113,7 +114,7 @@ docker run --name nba-rules-pgvector \
   -e POSTGRES_USER=admin \
   -e POSTGRES_PASSWORD=admin \
   -e POSTGRES_DB=nba_rules \
-  -p 5433:5432 \
+  -p 127.0.0.1:5433:5432 \
   -d pgvector/pgvector:pg16
 
 DATABASE_URL=postgresql://admin:admin@localhost:5433/nba_rules \

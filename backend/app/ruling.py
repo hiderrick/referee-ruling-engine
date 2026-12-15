@@ -1,16 +1,21 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Any, Callable
 
 from ingest.config import load_config
 
+from .embeddings import OPENAI_TIMEOUT_SECONDS
 from .schemas import Citation, PlayFacts, RetrievedRule, RulingEvaluation, RulingResponse
 
 
+logger = logging.getLogger(__name__)
+
 SUPPORTED_RULINGS = {"Legal", "Illegal", "Insufficient information"}
+MAX_OUTPUT_TOKENS = 2000  # Roughly 8,000 characters; only meant to stop runaway output.
 
 
 def generate_ruling(question: str, retrieved: list[RetrievedRule]) -> RulingResponse:
@@ -37,7 +42,7 @@ def generate_ruling(question: str, retrieved: list[RetrievedRule]) -> RulingResp
         except Exception:
             # Local/dev resilience: keep the API usable if generation fails.
             # Citation validation still happens in the heuristic path.
-            pass
+            logger.exception("OpenAI ruling failed; using the heuristic fallback")
 
     return _generate_heuristic(question, retrieved)
 
@@ -73,6 +78,8 @@ def _extract_play_facts(client: Any, model: str, question: str) -> PlayFacts:
             },
         ],
         response_format=PlayFacts,
+        timeout=OPENAI_TIMEOUT_SECONDS,
+        max_completion_tokens=MAX_OUTPUT_TOKENS,
     )
     parsed = resp.choices[0].message.parsed
     if parsed is None:
@@ -123,6 +130,8 @@ def _evaluate_structured_ruling(
             },
         ],
         response_format=RulingEvaluation,
+        timeout=OPENAI_TIMEOUT_SECONDS,
+        max_completion_tokens=MAX_OUTPUT_TOKENS,
     )
     parsed = resp.choices[0].message.parsed
     if parsed is None:

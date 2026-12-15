@@ -3,6 +3,9 @@ from __future__ import annotations
 import hashlib
 import math
 
+# Per attempt. The SDK waits 10 minutes by default, so stalled calls could use up every worker thread.
+OPENAI_TIMEOUT_SECONDS = 20
+
 
 def dev_embed(text: str, dim: int) -> list[float]:
     """Deterministic offline embedding compatible with ingest.embeddings."""
@@ -26,6 +29,7 @@ def openai_embed(text: str, *, api_key: str, model: str, dimensions: int) -> lis
         model=model,
         input=[text],
         dimensions=dimensions,
+        timeout=OPENAI_TIMEOUT_SECONDS,
     )
     return resp.data[0].embedding
 
