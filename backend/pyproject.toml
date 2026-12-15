@@ -14,7 +14,7 @@ requires-python = ">=3.11"
 #   - fastapi/pydantic: Phase 2/3 API + response models
 dependencies = [
     "beautifulsoup4>=4.12",
-    "openai>=1.40",
+    "openai>=1.45",
     "psycopg[binary]>=3.2",
     "pgvector>=0.3",
     "fastapi>=0.164",

@@ -6,11 +6,12 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 
+from app.embeddings import openai_embed  # noqa: E402
 from app.retrieval import DOMAIN_BOOSTS, LocalRuleStore, _domain_boost, _domain_query_flags, get_store  # noqa: E402
 from app.ruling import generate_ruling  # noqa: E402
 from app.schemas import PlayFacts, RetrievedRule, RulingEvaluation  # noqa: E402
@@ -151,6 +152,28 @@ class TestBackendMVP(unittest.TestCase):
         self.assertEqual(response.section, "Section XIII")
         self.assertEqual(response.citations[0].source_url, source_url)
         self.assertEqual([call["response_format"] for call in fake_completions.calls], [PlayFacts, RulingEvaluation])
+        for call in fake_completions.calls:
+            self.assertEqual((call["timeout"], call["max_completion_tokens"]), (20, 2000))
+
+    def test_embedding_request_has_a_timeout(self):
+        openai = MagicMock()
+        with patch.dict(sys.modules, {"openai": openai}):
+            openai_embed("play", api_key="test-key", model="test-model", dimensions=1)
+        create = openai.OpenAI.return_value.embeddings.create
+        self.assertEqual(create.call_args.kwargs.get("timeout"), 20)
+
+    def test_llm_failure_is_logged_and_falls_back(self):
+        question = "A player gathers the ball while moving and takes two steps before shooting. Is this legal?"
+        retrieved = self.store.retrieve(question, limit=5)
+        openai = MagicMock()
+        openai.OpenAI.side_effect = RuntimeError("upstream is down")
+        with patch.dict(
+            os.environ, {"OPENAI_API_KEY": "test-key", "ENABLE_LLM_RULINGS": "true"}
+        ), patch.dict(sys.modules, {"openai": openai}), self.assertLogs("app.ruling", "ERROR") as logs:
+            response = generate_ruling(question, retrieved)
+
+        self.assertEqual(response.ruling, "Legal")
+        self.assertIn("upstream is down", logs.output[0])
 
     def test_llm_missing_facts_cannot_return_illegal(self):
         retrieved = self.store.retrieve("A player takes one step without dribbling, then dribbles.", limit=5)
